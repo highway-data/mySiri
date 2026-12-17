@@ -1,10 +1,10 @@
 # mySiri 1.9.0-hardened 移动端使用与复验
 
-适用范围为 iPhone、Shadowrocket 和 mySiri 定制面板。2026-12-17 本地候选版，基线为 main 的 `1d2bf58ed102`。本次没有提交、发布或更改手机，也没有调用真实模型。以下手机操作供发布后验收使用。
+适用范围为 iPhone、Shadowrocket 和 mySiri 定制面板。[v1.9.0-hardened](https://github.com/highway-data/mySiri/tree/v1.9.0-hardened) 已推送至 GitHub。已完成本地模拟，iPhone 真机与真实模型账号仍待验证。
 
 ## 从一个服务商开始
 
-1. 已经订阅 [mySiri 的 main 模块](https://raw.githubusercontent.com/highway-data/mySiri/main/Siri.LLM.shadowrocket.sgmodule) 的手机，待对应标签与模块都发布后，在「配置 → 模块」更新现有条目，断开再连接。固定在旧标签的订阅不会跟随 main。请勿直接导入仍引用待发布标签的本地模块。
+1. 已经订阅 [mySiri 的 main 模块](https://raw.githubusercontent.com/highway-data/mySiri/main/Siri.LLM.shadowrocket.sgmodule) 的手机，在「配置 → 模块」更新现有条目，断开再连接。固定在旧标签的订阅不会跟随 main。
 2. 从「iOS 设置 → 千问 → 反馈与申诉」进入，在面板「设置 → 关于」确认版本。到「模型」检查默认服务商、模型和密钥状态。已有配置无需重复录入。若显示未配置，先核对版本和存储命名空间，避免误清空原设置。
 3. 在「场景」选择任务。使用同一家时，服务商和模型留空，只改思考等级、联网或其他需要独立设置的项目。若换另一家内置服务商，可在该场景输入对应密钥，所有使用这家的场景共用。选择模型会请求这家服务商的模型列表。切换服务商后重新选型号和档位。
 4. 「测试当前场景」要确认后才发送文字请求，可使用尚未保存的草稿，可能产生费用。它不发送照片或历史消息，最多等待 50 秒，不验证识图效果或实际出图。绘图卡片另有实际绘图测试。按「保存」持久化修改，返回「概览」检查配置提示与最近请求。

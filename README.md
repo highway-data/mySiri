@@ -1,80 +1,95 @@
 <p align="center">
-  <img src="icons/siri-llm.png" width="180" alt="Siri 大模型图标">
+  <img src="icons/siri-llm.png" width="112" alt="mySiri 图标">
 </p>
 
-<h1 align="center">Siri 大模型</h1>
+<h1 align="center">mySiri</h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Surge-%E6%94%AF%E6%8C%81-orange?style=flat-square" alt="Surge">
-  <img src="https://img.shields.io/badge/Loon-%E6%94%AF%E6%8C%81-blue?style=flat-square" alt="Loon">
-  <img src="https://img.shields.io/badge/Quantumult%20X-%E6%94%AF%E6%8C%81-brightgreen?style=flat-square" alt="Quantumult X">
-  <img src="https://img.shields.io/badge/Stash-%E6%94%AF%E6%8C%81-purple?style=flat-square" alt="Stash">
-  <img src="https://img.shields.io/badge/Shadowrocket-%E6%94%AF%E6%8C%81-red?style=flat-square" alt="Shadowrocket">
+  <strong>同一把 API Key，让 Siri 按场景选择模型、思考等级和联网方式。</strong>
 </p>
 
-> 作者：baby。当前由 [SirilLM/siri-llm](<https://github.com/SirilLM/siri-llm>) 仓库维护。
+<p align="center">
+  iPhone · Shadowrocket · <a href="https://github.com/highway-data/mySiri/tree/v1.9.0-hardened">v1.9.0-hardened</a>
+</p>
 
-Surge、Loon、Quantumult X、Stash、Shadowrocket 通用：把 Siri 的通用问答和画图改成用你自己的大模型，不需要服务器。
+<p align="center">
+  <a href="https://raw.githubusercontent.com/highway-data/mySiri/main/Siri.LLM.shadowrocket.sgmodule">订阅手机模块</a> ·
+  <a href="docs/MOBILE-1.9.md">配置与回退</a> ·
+  <a href="docs/DEVELOPMENT.md">开发说明</a>
+</p>
 
-写作工具的「撰写」和视觉智能也一并接管，每一项都能单独开关，关掉的原样交给千问。
-支持 Grok、Claude、GPT、Gemini、DeepSeek，以及 OpenAI 兼容和 Claude 格式的中转，还能添加自己的服务商。
-DeepSeek 可以打开联网搜索，回答附来源卡片。
+mySiri 通过 Shadowrocket 接管 iPhone 上原本交给千问的 Siri 请求，转给你选择的模型。**只填一把 OpenAI API Key**，就能让同一个 GPT 模型在日常对话时用低档思考、写作时用高档思考。也可以让 Gemini 负责识图、Claude 负责写作，各家密钥独立保存。
 
-## mySiri 移动定制版
+## 在手机上管理 8 个场景
 
-iPhone + Shadowrocket 的 1.9.0-hardened 使用下方定制版订阅。场景设置、接管与回退、验证边界见[移动端使用与复验](docs/MOBILE-1.9.md)。本地构建不会更新手机订阅。其余代理工具的介绍保留上游用法。
+| 概览与快捷模式 | 场景管理 | 深度分析设置 |
+|:---:|:---:|:---:|
+| <img src="docs/mobile/overview.png" width="245" alt="概览页可切换快速、均衡、专业和原生千问"> | <img src="docs/mobile/scenes.png" width="245" alt="八个使用场景分别显示模型、档位和联网策略"> | <img src="docs/mobile/analysis.png" width="245" alt="深度分析场景独立选择高档思考、自动联网和一百秒等待上限"> |
 
-## 打开方法
+*截图来自本版本设置面板的手机尺寸模拟，密钥状态、模型配置和用量均为示例。*
 
-装好并开启 MITM 后，打开 iOS 设置 → 千问 → 反馈与申诉，浏览器会直接打开设置面板。
-模型、密钥、提示词和每一项开关都在里面改，Surge、Loon、Stash 也可以在模块 / 插件 / 覆写参数里填。
+在「模型」里设好默认服务商，再到「场景」只改有特殊要求的项目。留空的项目沿用默认配置。同一服务商的多个场景共用密钥。
 
-## 安装
+| 场景 | 你可以这样用 | 思考与联网示例 |
+|---|---|---|
+| 日常对话 | “今天星期几？” | 低 · 不联网 |
+| 联网搜索 | “今天有什么科技新闻？” | 中 · 强制联网 |
+| 深度分析 | “分析一下这两个方案的优劣。” | 高 · 自动联网 |
+| 视觉智能 | 用相机识别物品、追问细节 | 中 · 不联网 |
+| 写作工具 | 起草邮件、校对、改写、提炼要点 | 高 · 不联网 |
+| 翻译 | “把这段话翻译成英文。” | 低 · 不联网 |
+| 长文总结 | “总结一下这篇文章。” | 中 · 不联网 |
+| 绘图 | “画一张雪山风景图。” | 独立选择出图模型 |
 
-先开启 MITM 并信任证书，再按你用的工具安装。
+上表是一套可选配置。场景识别在手机上按关键词运行，无需额外请求模型。每个场景还可设定等待时间、回答长度、提示词和失败处理。绘图需要支持工具调用的对话模型，并单独配置出图服务。
 
-### Surge 模块
+## 只改这一次回答
 
-https://raw.githubusercontent.com/SirilLM/siri-llm/main/Siri.LLM.sgmodule
+唤起 Siri 的千问扩展后，把口令放在问题开头。
 
-### Loon 插件
+- **“快速回答，地球到月球有多远？”** 本次使用低档思考。
+- **“用 GPT 深度思考并联网查一下最近的行业趋势。”** 同时指定服务商、思考等级和强制联网。
+- **“不要联网，帮我润色这封邮件。”** 本次关闭搜索。
+- **“原版千问，明天天气怎么样？”** 本次直接交给千问。
 
-https://raw.githubusercontent.com/SirilLM/siri-llm/main/Siri.LLM.lpx
+「快速回答」「仔细想想」「深度思考」「极限思考」「最高等级思考」依次对应 `low`、`medium`、`high`、`xhigh`、`max`。实际档位取决于模型与接口。语音指定优先于快捷模式和场景设置，下一次自动回到已保存的配置。
 
-### Quantumult X 远程重写
+想连续使用千问，可以在概览里选 **10 分钟**、**1 小时**，也可以一直切到「原生千问」。切回「均衡」即可恢复分场景配置。
 
-https://raw.githubusercontent.com/SirilLM/siri-llm/main/Siri.LLM.quanx.conf
+## 看清谁在回答
 
-### Stash 覆写
+- **联网状态**　自动模式按时效关键词启用搜索。强制模式拿不到可核实的搜索结果时会提示失败。普通模式下搜索降级也会说明。
+- **回答署名**　在「设置 → 通用」选择简洁、标准或详细。优先使用接口回传的型号，缺失时标明取自配置。思考等级显示请求档位。iOS 写作工具正文不加署名。
+- **用量与耗时**　在概览查看最近请求、备用模型、各场景成功次数、Token 和平均耗时。未返回的用量单独标识，费用以服务商账单为准。
+- **隐私与兜底**　切换服务商时不复用原服务商的本地会话。若开启跨服务商兜底，备用服务商会收到当前问题和本次附图。敏感场景可选「显示错误，不兜底」。会话、识图照片、绘图缓存和统计可以分别清理。
 
-https://raw.githubusercontent.com/SirilLM/siri-llm/main/Siri.LLM.stoverride
+## 安装与更新
 
-覆写参数需要 Stash 5.0 及以上。
+需要已能使用 Siri 千问扩展的 iPhone，以及支持 WebView 脚本的 Shadowrocket。模块依赖 HTTPS 解密，启用前请确认信任证书、模块来源和目标域名。模型请求会发送给你配置的服务商，调用可能产生费用。
 
-### Shadowrocket 模块
+**首次安装**　在 Shadowrocket 的「配置 → 模块」添加下面的订阅地址，启用模块后重新连接。
 
+```text
 https://raw.githubusercontent.com/highway-data/mySiri/main/Siri.LLM.shadowrocket.sgmodule
+```
 
-脚本用 WebView 引擎，需要 Shadowrocket 2.2.78 及以上。
+**打开设置**　进入「iOS 设置 → 千问 → 反馈与申诉」，在「模型」里选择服务商并填写 API Key，再到「场景」保存各项设置。请勿把密钥写进仓库、订阅链接或反馈截图。
 
-Surge 和 Stash 的脚本默认一天更新一次，想马上用新版，在工具里手动更新。
+**以后更新**　已订阅上面 `main` 地址的用户，在原条目上点「更新」并重新连接即可。到面板「设置 → 关于」核对版本。固定在旧标签的订阅需先换成上面的地址。每个版本的模块引用对应标签下的四个脚本。
 
-参数、画图、自定义服务商等见[使用说明](docs/USAGE.md)，自己构建见[开发说明](docs/DEVELOPMENT.md)。
+## 兼容性与验证
 
-> 真机验证过：Surge 和 Loon 的文字回答，视觉智能；续聊和 Gemini 画图的写法由 [@Rabbit-Spec](https://github.com/Rabbit-Spec) 在 iOS 和 Mac 上测试过；Quantumult X 的远程重写导入由 [@macdaox](https://github.com/macdaox) 在真机上测试过。
-> 其余画图、联网搜索、写作工具、账号名，Quantumult X 导入之后的运行，以及 Stash 没在真机上用过，依据抓包、官方文档和自动测试编写；设置面板换了新界面，还没有在真机上看过。
-> Shadowrocket 没有官方的模块文档，写法依据官方更新日志和 [@lijedi](https://github.com/lijedi) 在真机上跑通的配置，整套脚本没在小火箭上用过。
+内置 OpenAI、Gemini、Claude、Grok、DeepSeek，也可配置中转和自定义服务商。不同模型支持的识图、搜索、绘图和推理能力各异。
 
-## 免责声明
+本版重点是 **iPhone + Shadowrocket**。移动端专项测试 19 组通过，已用模拟接口检查场景切换、设置回读和手机尺寸布局。iPhone 真机与真实模型账号仍待验证。详见[移动端使用与复验](docs/MOBILE-1.9.md)。
 
-本项目仅供学习交流使用，请在合法合规的前提下使用。
-与千问及其关联公司无关，使用产生的任何后果由使用者自行承担。
+其他入口见 [Mac 本地桥接](mac-bridge/README.md) 和 [其他代理工具的用法](docs/USAGE.md)。本次未对 Mac 桥接做专项升级。
 
-## License
+## 来源与许可
 
-[MIT license](LICENSE)
+mySiri 由 [highway-data](https://github.com/highway-data) 基于 baby 的 [SirilLM/siri-llm](https://github.com/SirilLM/siri-llm) 定制，保留原项目的 [MIT 许可](LICENSE)。脚本包含 [@nsnanocat/util](https://github.com/NSNanoCat/util)，相关许可见 [NOTICE](NOTICE) 与 [Apache-2.0](licenses/NSNanoCat-util.txt)。
 
-脚本里打包了 [@nsnanocat/util](https://github.com/NSNanoCat/util)（Apache-2.0），见 [NOTICE](NOTICE)。
+本项目仅供学习交流，与千问及其关联公司无关。请在合法合规的前提下使用。
 
 ## 致谢
 
