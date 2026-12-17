@@ -79,5 +79,6 @@ export const ARGUMENTS = [
 	{ name: "EnableVision", value: "1", options: ON_OFF, desc: ["[接管] 视觉智能（相机识图）", "    ├ 1: 用你的模型识图（默认），模型必须能识图", "    └ 0: 原样交给千问"] },
 	{ name: "EnableAccount", value: "1", options: ON_OFF, desc: ["[接管] 设置页里的账号名", "    ├ 1: 显示「模型名 · 余额」（默认）", "    └ 0: 显示千问原来的账号"] },
 	{ name: "EnableDirectives", value: "1", options: ON_OFF, desc: ["[接管] 语音口令快捷调度", "    ├ 1: 识别开头口令临时切思考/联网/模型/千问（默认）", "    └ 0: 关闭口令识别"] },
+	{ name: "ShowModelTag", value: "0", options: ON_OFF, desc: ["[显示] 回答末尾显示模型署名", "    ├ 1: 在 Siri 对话与视觉智能回答末尾附一行「— 服务商 · 模型名」", "    └ 0: 不显示署名（默认）", "不影响写作工具正文，也不会写入多轮追问上下文。"] },
 	{ name: "LogLevel", value: "WARN", options: ["OFF", "ERROR", "WARN", "INFO", "DEBUG", "ALL"], desc: ["[调试] 日志等级", "    ├ OFF: 关闭", "    ├ ERROR: 只记录错误", "    ├ WARN: 警告及以上（默认）", "    ├ INFO: 信息及以上", "    ├ DEBUG: 调试", "    └ ALL: 全部"] },
 ];

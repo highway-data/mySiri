@@ -251,3 +251,47 @@ test("#8 快捷入口：过期页带一键重开按钮，设置页显示快捷�
 	assert.ok(panel.titles().includes("快捷入口"));
 	assert.equal(panel.value("快捷入口", "直达网址"), "https://oauth2-open.qianwen.com/gateway/oauth/banned");
 });
+
+test("ShowModelTag：开启后对话与联网/兜底回答末尾附模型署名；写作工具不加署名；不污染多轮追问记忆", async t => {
+	const up = await startUpstream((req, res) => {
+		if (req.url.endsWith("/responses")) {
+			return reply(res, {
+				output: [
+					{
+						type: "message",
+						content: [
+							{
+								type: "output_text",
+								text: "北京今天晴。",
+								annotations: [{ type: "url_citation", url: "https://weather.example.com", title: "天气" }],
+							},
+						],
+					},
+				],
+			});
+		}
+		return reply(res, { content: [{ type: "text", text: "写作正文\n@@@\n精简\n正式\n口语" }] });
+	});
+	t.after(() => {
+		surge.route = url => url;
+		return up.close();
+	});
+	surge.reset();
+	surge.route = url => url.replace("https://api.openai.com", up.url).replace("https://api.anthropic.com", up.url);
+
+	// 对话 + 联网：显示署名（含联网标记），且不写入会话历史
+	const chat = await trigger({ args: { Provider: "openai", OpenAIKey: "sk-o", WebSearch: "1", ShowModelTag: "1" } });
+	assert.equal(chat.json.content, "北京今天晴。\n\n— ChatGPT · gpt-6.3-astra · 联网");
+	assert.ok(!surge.store.get("SiriLLMSessions").includes("— ChatGPT"), "多轮追问记忆中不应包含署名");
+
+	// 写作工具：绝不污染正文
+	const comp = await trigger({ args: { Provider: "claude", ClaudeKey: "sk-c", ShowModelTag: "1" }, body: composeBody("写通知") });
+	assert.equal(comp.json.body, "写作正文");
+
+	// 设置面板开关可保存 ShowModelTag
+	const panel = await openPanel({ args: { Provider: "openai", OpenAIKey: "sk-o-1234567890abcd" } });
+	panel.go("设置");
+	assert.ok(panel.labels("通用").includes("回答末尾显示模型署名"));
+	const saved = await handleApi("save", JSON.stringify({ set: { ShowModelTag: "1" } }));
+	assert.equal(saved.values.ShowModelTag, "1");
+});

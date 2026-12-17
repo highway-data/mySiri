@@ -121,6 +121,7 @@ export function buildView() {
 	for (const item of features) values[item.arg] = item.enabled ? "1" : "0";
 	values.WebSearch = args.WebSearch === "1" ? "1" : "0";
 	values.EnableDirectives = args.EnableDirectives === "0" ? "0" : "1";
+	values.ShowModelTag = args.ShowModelTag === "1" ? "1" : "0";
 	// 自定义服务商：编号清单和每一份的设置；密钥和上面一样，只给「有没有填」和遮住的样子
 	const customIds = parseIds(args.CustomIds);
 	values.CustomIds = customIds.join(",");

@@ -183,6 +183,15 @@ function applyDirective(messages) {
 	return { directive, messages: nextMessages };
 }
 
+/** 回答末尾的模型署名行（仅用于展示，不写入多轮追问记忆） */
+function withModelTag(outcome, cfg, mode, enabled) {
+	if (!enabled || !outcome.ok || mode === "compose") return outcome;
+	const parts = outcome.kind === "image" ? [cfg.image?.label ?? cfg.label, cfg.image?.model ?? cfg.model, "绘图"] : [cfg.label, cfg.model];
+	if (outcome.fallback) parts.push("兜底");
+	else if (outcome.annotations?.length) parts.push("联网");
+	const tag = parts.filter(Boolean).join(" · ");
+	return tag ? { ...outcome, text: `${outcome.text}\n\n— ${tag}` } : outcome;
+}
 /** 按场景执行一次模型调用 */
 const executeFeature = ({ mode, feature, composeKind }, cfg, messages, started) =>
 	mode === "compose" ? compose(cfg, messages, started, composeKind) : feature === "vision" ? see(cfg, messages, started) : converse(cfg, messages, started);
@@ -311,7 +320,8 @@ export async function run() {
 		}
 
 		const continueUrl = cfg.site || FALLBACK_SITE;
-		const body = buildBody({ mode, feature, contentKey, outcome, messages, continueUrl, session });
+		const displayOutcome = withModelTag(outcome, cfg, mode, args.ShowModelTag === "1");
+		const body = buildBody({ mode, feature, contentKey, outcome: displayOutcome, messages, continueUrl, session });
 		finish({ response: { status: 200, headers: SSE_HEADERS, body } });
 	} catch (error) {
 		log.error(reasonOf(error));

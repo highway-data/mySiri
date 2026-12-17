@@ -900,7 +900,15 @@ export function client(boot) {
 			["DEBUG", "调试"],
 			["ALL", "全部"],
 		].map(([value, text]) => ({ value, label: text }));
+		const showTag = val("ShowModelTag") === "1";
 		const rows = [
+			row(
+				grow(label("回答末尾显示模型署名")),
+				switchControl(showTag, "回答末尾显示模型署名", next => {
+					edit("ShowModelTag", next ? "1" : "0");
+					renderOne("general");
+				}),
+			),
 			textRow({ title: "最多等待（秒）", name: "Timeout", placeholder: String(view.limits.timeout.default), numeric: true }),
 			textRow({ title: "回答长度上限", name: "MaxTokens", placeholder: "不限制", numeric: true }),
 			textRow({ title: "请求策略", name: "Policy", placeholder: "自动" }),
@@ -910,7 +918,7 @@ export function client(boot) {
 		return group(
 			"通用",
 			rows,
-			"最多等待：要等模型写完才会显示，范围 " + view.limits.timeout.min + " 到 " + view.limits.timeout.max + "。\n请求策略：连不上时，填你的代理策略组名称。\n账号名：显示在 iOS 设置里千问的账号处。可以用 {provider} 服务商、{model} 模型名、{balance} 余额，用「 · 」隔开；某一段是空的就不显示。",
+			"模型署名：开启后在 Siri 对话与识图回答末尾附一行「— 服务商 · 模型名」（如 — ChatGPT · gpt-6.3-astra），不影响写作工具正文，也不会写入追问上下文。\n最多等待：要等模型写完才会显示，范围 " + view.limits.timeout.min + " 到 " + view.limits.timeout.max + "。\n请求策略：连不上时，填你的代理策略组名称。\n账号名：显示在 iOS 设置里千问的账号处。可以用 {provider} 服务商、{model} 模型名、{balance} 余额，用「 · 」隔开；某一段是空的就不显示。",
 		);
 	};
 
