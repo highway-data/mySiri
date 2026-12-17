@@ -217,3 +217,14 @@ test("安全加固：自有仓库配置完全脱离上游 SirilLM 仓库链接�
 	assert.ok(outputs[4].includes("#!icon=https://raw.githubusercontent.com/my-user/my-siri-llm/0123456789abcdef/icons/siri-llm.png"));
 	assert.ok(outputs[1].includes("#!homepage=https://github.com/my-user/my-siri-llm"));
 });
+
+test("ChatGPT 6.3 Astra：设置面板支持保存与校验 OpenAIReasoningEffort 六档思考等级", async () => {
+	surge.reset();
+	globalThis.$argument = "";
+	for (const level of ["low", "medium", "high", "xhigh", "max", "auto"]) {
+		const res = await handleApi("save", JSON.stringify({ set: { Provider: "openai", OpenAIModel: "gpt-6.3-astra", OpenAIReasoningEffort: level } }));
+		assert.equal(res.ok, true);
+		assert.equal(res.values.OpenAIReasoningEffort, level);
+	}
+	await assert.rejects(handleApi("save", JSON.stringify({ set: { OpenAIReasoningEffort: "ultrafast" } })), error => error instanceof ApiError && /思考等级只能选/.test(error.message));
+});

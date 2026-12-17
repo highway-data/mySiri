@@ -1,7 +1,7 @@
 import { IMAGE_PROVIDERS, TIMEOUT, normalizeRelayURL } from "./config.mjs";
 import { FORMATS, MAX_CUSTOM, TOKEN_FIELDS, VISION_MODES, isCustomId, parseBody, parseCustomName, parseHeaders, parseProviderId } from "./custom.mjs";
 import { FEATURES } from "./features.mjs";
-import { PROVIDERS, resolveProviderName } from "./providers.mjs";
+import { OPENAI_REASONING_EFFORTS, PROVIDERS, resolveProviderName } from "./providers.mjs";
 
 /**
  * 设置面板提交的值的校验规则。每一项设置（名字和模块参数一一对应）有一条规则：
@@ -97,6 +97,11 @@ const RULES = {
 		const text = raw.trim().toLowerCase();
 		if (!text) return ok("");
 		return ["openai", "anthropic", "claude"].includes(text) ? ok(text === "openai" ? "openai" : "anthropic") : fail("接口格式只能选 OpenAI 或 Claude。");
+	},
+	OpenAIReasoningEffort: raw => {
+		const text = raw.trim().toLowerCase();
+		if (!text) return ok("");
+		return OPENAI_REASONING_EFFORTS.includes(text) ? ok(text) : fail(`思考等级只能选：${OPENAI_REASONING_EFFORTS.join("、")}。`);
 	},
 	ImageProvider: raw => {
 		if (!raw.trim()) return ok("");

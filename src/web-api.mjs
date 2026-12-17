@@ -11,7 +11,7 @@ import { generateImage, inspectImage } from "./image.mjs";
 import { failureText } from "./llm.mjs";
 import { isChatModel, listModels } from "./models.mjs";
 import { describeEntry, describeTest } from "./panel.mjs";
-import { DEFAULT_PROVIDER, PROVIDERS, resolveProviderName } from "./providers.mjs";
+import { DEFAULT_OPENAI_REASONING_EFFORT, DEFAULT_PROVIDER, OPENAI_REASONING_EFFORTS, PROVIDERS, resolveProviderName } from "./providers.mjs";
 import { clearSettings, loadArgs, readSettings, saveSettings } from "./settings.mjs";
 import { isSettingName, normalizeValues } from "./settings-rules.mjs";
 import { readState, recordTest, resetStats } from "./state.mjs";
@@ -101,6 +101,8 @@ export function buildView() {
 	values.ImageProvider = resolveProviderName(args.ImageProvider ?? "") ?? values.ImageProvider;
 	const format = String(values.RelayFormat ?? "").toLowerCase();
 	values.RelayFormat = format === "claude" ? "anthropic" : format || "openai";
+	const effort = String(values.OpenAIReasoningEffort ?? "").toLowerCase();
+	values.OpenAIReasoningEffort = OPENAI_REASONING_EFFORTS.includes(effort) ? effort : DEFAULT_OPENAI_REASONING_EFFORT;
 	// 开关统一成 1 / 0（接管项没填、填空都是打开；联网搜索只有填 1 才是打开）
 	for (const item of features) values[item.arg] = item.enabled ? "1" : "0";
 	values.WebSearch = args.WebSearch === "1" ? "1" : "0";

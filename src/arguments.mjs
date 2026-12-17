@@ -1,5 +1,5 @@
 import { DEFAULT_ACCOUNT_TEXT } from "./config.mjs";
-import { DEFAULT_PROVIDER, PROVIDERS } from "./providers.mjs";
+import { DEFAULT_OPENAI_REASONING_EFFORT, DEFAULT_PROVIDER, OPENAI_REASONING_EFFORTS, PROVIDERS } from "./providers.mjs";
 
 /**
  * 官方服务商的「密钥 + 模型名」两个参数。
@@ -29,7 +29,23 @@ export const ARGUMENTS = [
 		options: Object.keys(PROVIDERS),
 		desc: ["[对话] 现在用哪一家", "    ├ grok: Grok（xAI）", "    ├ claude: Claude（Anthropic）", "    ├ openai: ChatGPT（OpenAI）", "    ├ gemini: Gemini（Google）", "    ├ deepseek: DeepSeek", "    └ relay: 普通中转（OpenAI 兼容）", "想换一家，只改这一项。"],
 	},
-	...["grok", "claude", "openai", "gemini", "deepseek"].flatMap(official),
+	...["grok", "claude", "openai"].flatMap(official),
+	{
+		name: "OpenAIReasoningEffort",
+		value: DEFAULT_OPENAI_REASONING_EFFORT,
+		options: OPENAI_REASONING_EFFORTS,
+		desc: [
+			"[ChatGPT] 思考等级",
+			"    ├ low: 低（Siri 推荐，响应快）",
+			"    ├ medium: 中（均衡）",
+			"    ├ high: 高（深度推理，建议调大 Timeout）",
+			"    ├ xhigh: 极高",
+			"    ├ max: 最高",
+			"    └ auto: 默认（不传，由模型自行决定）",
+			"针对 gpt-6.3-astra 等 OpenAI 推理模型生效。",
+		],
+	},
+	...["gemini", "deepseek"].flatMap(official),
 	{ name: "RelayURL", value: "", desc: ["[中转] 地址", "写到 /v1 为止，例如 https://example.com/v1。", "只写域名时会自动补上 /v1。"] },
 	{ name: "RelayKey", value: "", desc: ["[中转] 密钥", "自己搭的中转不需要密钥时可以留空。"] },
 	{ name: "RelayModel", value: "", desc: ["[中转] 模型名称", "按中转给的名称填写，必填。"] },

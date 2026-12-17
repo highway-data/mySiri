@@ -38,7 +38,8 @@ test("buildRequest（OpenAI 格式）：地址、请求头、没有图片时用�
 
 test("buildRequest（OpenAI 格式）：有图片时用 content 数组；max tokens 的字段名因服务商而异", () => {
 	const grok = resolveConfig({ GrokKey: "k", MaxTokens: "300" });
-	const gpt = resolveConfig({ Provider: "openai", OpenAIKey: "k", MaxTokens: "300" });
+	const gpt = resolveConfig({ Provider: "openai", OpenAIKey: "k", OpenAIModel: "gpt-6-luna", MaxTokens: "300" });
+	const astra = resolveConfig({ Provider: "openai", OpenAIKey: "k", OpenAIModel: "gpt-6.3-astra", OpenAIReasoningEffort: "medium", MaxTokens: "300" });
 	const deepseek = resolveConfig({ Provider: "deepseek", DeepSeekKey: "k", MaxTokens: "300" });
 	const messages = [{ role: "user", parts: [image, { type: "text", text: "这是什么" }] }];
 	const bodyOf = cfg => JSON.parse(buildRequest(cfg, "s", messages).body);
@@ -51,6 +52,12 @@ test("buildRequest（OpenAI 格式）：有图片时用 content 数组；max tok
 		assert.equal(bodyOf(cfg).max_completion_tokens, 300, cfg.provider);
 		assert.ok(!("max_tokens" in bodyOf(cfg)), cfg.provider);
 	}
+	const astraReq = buildRequest(astra, "s", messages);
+	assert.equal(astraReq.url, "https://api.openai.com/v1/responses");
+	const astraBody = JSON.parse(astraReq.body);
+	assert.equal(astraBody.max_output_tokens, 300);
+	assert.equal(astraBody.store, false);
+	assert.deepEqual(astraBody.reasoning, { effort: "medium" });
 });
 
 test("buildRequest：中转可以不带密钥（不发 Authorization）", () => {

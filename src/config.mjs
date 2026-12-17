@@ -166,11 +166,11 @@ function resolveBuiltin(name, text) {
 	const model = text(`${preset.arg}Model`) || preset.model;
 	const key = text(`${preset.arg}Key`).replace(/^Bearer\s+/i, "");
 	const failed = error => ({ ok: false, error, provider: name, label: preset.label, model });
-	const body = preset.body?.(model) ?? {};
+	const body = preset.body?.(model, name === "openai" ? text("OpenAIReasoningEffort") : undefined) ?? {};
 	const serverTools = text("WebSearch") === "1" ? (preset.serverTools?.(model) ?? []) : [];
 
 	let baseURL = preset.baseURL;
-	let format = preset.format;
+	let format = preset.formatFor ? preset.formatFor(model) : preset.format;
 	if (name === "relay") {
 		baseURL = normalizeRelayURL(text("RelayURL"));
 		if (!baseURL) return failed("中转地址（RelayURL）没填，或不是以 http:// 或 https:// 开头。");

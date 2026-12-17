@@ -86,7 +86,7 @@ test("resolveConfig：默认 Grok，密钥必填，模型名留空用默认值",
 test("resolveConfig：每家官方服务商的接口、格式、默认模型、是否识图", () => {
 	const table = {
 		claude: ["anthropic", "https://api.anthropic.com/v1", "claude-sonnet-5-5", true],
-		openai: ["openai", "https://api.openai.com/v1", "gpt-6-luna", true],
+		openai: ["responses", "https://api.openai.com/v1", "gpt-6.3-astra", true],
 		gemini: ["openai", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash-lite", true],
 		deepseek: ["openai", "https://api.deepseek.com/v1", "deepseek-flash", true],
 	};
@@ -103,12 +103,17 @@ test("resolveConfig：DeepSeek 只有 deepseek-v4-pro 不能识图（按型号�
 	assert.deepEqual([vision(), vision("deepseek-flash"), vision("deepseek-v4-flash"), vision("deepseek-v4-pro"), vision("DeepSeek-V4-Pro")], [true, true, true, false, false]);
 });
 
-test("resolveConfig：预设里固定带的请求参数（Grok 降推理强度、DeepSeek 关思考、GPT 默认模型 reasoning_effort none）；别的模型和别的服务商没有", () => {
-	const pick = (provider, key, model) => resolveConfig({ Provider: provider, [key]: "k", ...(model && { [key.replace("Key", "Model")]: model }) }).body;
+test("resolveConfig：预设里固定带的请求参数（Grok 降推理强度、DeepSeek 关思考、GPT-6.3 Astra 默认 Responses low 且可切换思考等级）", () => {
+	const pick = (provider, key, model, extra = {}) => resolveConfig({ Provider: provider, [key]: "k", ...(model && { [key.replace("Key", "Model")]: model }), ...extra }).body;
 	assert.deepEqual(pick("deepseek", "DeepSeekKey"), { thinking: { type: "disabled" } });
 	assert.deepEqual(pick("deepseek", "DeepSeekKey", "deepseek-v4-pro"), { thinking: { type: "disabled" } });
-	assert.deepEqual(pick("openai", "OpenAIKey"), { reasoning_effort: "none" });
+	assert.deepEqual(pick("openai", "OpenAIKey"), { reasoning: { effort: "low" } });
+	assert.deepEqual(pick("openai", "OpenAIKey", "gpt-6.3-astra", { OpenAIReasoningEffort: "high" }), { reasoning: { effort: "high" } });
+	assert.deepEqual(pick("openai", "OpenAIKey", "gpt-6.3-astra-fast", { OpenAIReasoningEffort: "xhigh" }), { reasoning: { effort: "xhigh" } });
+	assert.equal(pick("openai", "OpenAIKey", "gpt-6.3-astra", { OpenAIReasoningEffort: "auto" }), undefined);
+	assert.deepEqual(pick("openai", "OpenAIKey", "gpt-6-luna"), { reasoning_effort: "none" });
 	assert.equal(pick("openai", "OpenAIKey", "gpt-6.2-sol"), undefined, "gpt-6.2-sol 拒收 none");
+	assert.deepEqual(pick("openai", "OpenAIKey", "gpt-6.2-sol", { OpenAIReasoningEffort: "medium" }), { reasoning_effort: "medium" });
 	const low = { reasoning_effort: "low" };
 	assert.deepEqual([pick("grok", "GrokKey"), pick("grok", "GrokKey", "grok-4.3"), pick("grok", "GrokKey", "grok-4.5")], [low, low, low]);
 	for (const model of ["grok-4.20-0309-non-reasoning", "grok-4.20-0309-reasoning", "grok-3", "grok-4.70"]) assert.equal(pick("grok", "GrokKey", model), undefined, model);

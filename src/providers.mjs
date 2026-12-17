@@ -3,6 +3,13 @@ import { customProviderId, parseProviderId } from "./custom.mjs";
 /** DeepSeek 的联网搜索和读链接：由服务商自己执行，请求里只要声明（见 docs/DEVELOPMENT.md） */
 export const DEEPSEEK_WEB_TOOLS = [{ type: "deepseek_web_search" }, { type: "deepseek_read_url" }];
 
+/** OpenAI 思考等级选项：low/medium/high/xhigh/max 对应 gpt-6.3-astra 的五档推理强度；auto 表示不传，由模型自行决定 */
+export const OPENAI_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max", "auto"];
+export const DEFAULT_OPENAI_REASONING_EFFORT = "low";
+
+/** 是否为 GPT-6.3 Astra 系列（含 gpt-6.3-astra-fast），官方推荐走 Responses API */
+export const isAstraModel = model => /^gpt-6\.3-astra(?:$|[-.])/i.test(String(model ?? "").trim());
+
 /**
  * 内置服务商表。想再兼容一家，在这里加一行即可（OpenAI 兼容的也可以直接用 relay）。
  *
@@ -41,11 +48,24 @@ export const PROVIDERS = {
 		label: "ChatGPT",
 		arg: "OpenAI",
 		format: "openai",
+		// gpt-6.3-astra 系列官方推荐走 Responses 接口（/v1/responses，store: false，原生支持推理强度与工具调用）
+		formatFor: model => (isAstraModel(model) ? "responses" : "openai"),
 		baseURL: "https://api.openai.com/v1",
-		model: "gpt-6-luna",
+		model: "gpt-6.3-astra",
 		vision: true,
-		// Chat Completions 里 GPT-6 系列只有 reasoning_effort 为 none 才能带工具（画图要用）；gpt-6.2-sol 等拒收 none，所以只给 luna 带
-		body: model => (/^gpt-6-luna$/i.test(model) ? { reasoning_effort: "none" } : {}),
+		// gpt-6.3-astra 默认 low（Siri 响应快、不易超时），可由 OpenAIReasoningEffort 切换 low/medium/high/xhigh/max/auto；
+		// 旧模型 gpt-6-luna 未显式选档时保持 reasoning_effort: none（兼容画图工具）；其他模型仅在显式指定思考等级时传 reasoning_effort
+		body: (model, effort = "") => {
+			const level = String(effort ?? "")
+				.trim()
+				.toLowerCase();
+			if (isAstraModel(model)) {
+				if (level === "auto") return {};
+				return { reasoning: { effort: level || DEFAULT_OPENAI_REASONING_EFFORT } };
+			}
+			if (level && level !== "auto") return { reasoning_effort: level };
+			return /^gpt-6-luna$/i.test(model) ? { reasoning_effort: "none" } : {};
+		},
 		site: "https://chatgpt.com",
 		maxTokensField: "max_completion_tokens",
 		// gpt-image 系列默认返回很大的 PNG，改成 JPEG 才放得进 Surge 的本地存储

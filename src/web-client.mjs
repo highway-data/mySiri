@@ -567,8 +567,31 @@ export function client(boot) {
 			);
 		}
 		rows.push(textRow({ title: "模型", name: modelName(item), placeholder: item.model || "必填", after: linkButton("选择", () => pickModel("chat")) }));
+		if (item.id === "openai") {
+			rows.push(
+				selectRow({
+					title: "思考等级",
+					name: "OpenAIReasoningEffort",
+					options: [
+						{ value: "low", label: "低（low · Siri 推荐）" },
+						{ value: "medium", label: "中（medium · 均衡）" },
+						{ value: "high", label: "高（high · 深度推理）" },
+						{ value: "xhigh", label: "极高（xhigh）" },
+						{ value: "max", label: "最高（max）" },
+						{ value: "auto", label: "默认（不传，由模型决定）" },
+					],
+					fallback: "low",
+					after: () => {},
+				}),
+			);
+		}
 		rows.push(secretRow("密钥", item), clearKeyRow(item, "model"));
-		return group("对话模型", rows, item.relay ? "自己搭的中转不需要密钥时，密钥可以留空。\n地址写到 /v1 为止，只写域名会自动补上 /v1。" : "密钥在服务商的开发者平台创建。\n网页版订阅的登录用不了。", MODEL_HINT);
+		const note = item.relay
+			? "自己搭的中转不需要密钥时，密钥可以留空。\n地址写到 /v1 为止，只写域名会自动补上 /v1。"
+			: item.id === "openai"
+				? "gpt-6.3-astra 自动走 Responses 接口（store: false）。\nSiri 对话建议选「低」或「中」；选高档位时建议在「设置」页把等待时间调到 90～110 秒。\n密钥在服务商的开发者平台创建，网页版订阅登录用不了。"
+				: "密钥在服务商的开发者平台创建。\n网页版订阅的登录用不了。";
+		return group("对话模型", rows, note, MODEL_HINT);
 	};
 
 	const testCard = () =>
