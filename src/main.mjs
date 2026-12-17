@@ -1,6 +1,7 @@
 import { secondsLeft } from "./budget.mjs";
 import { BLANK_REFINEMENTS, composeSystem, splitCompose } from "./compose.mjs";
-import { resolveConfig } from "./config.mjs";
+import { resolveFallbackConfig, resolveFeatureConfig } from "./config.mjs";
+import { parseVoiceDirective } from "./directives.mjs";
 import { FEATURE_NAMES, identifyFeature, isEnabled } from "./features.mjs";
 import { headerOf } from "./headers.mjs";
 import { IMAGE_TOOL, generateImage, publishImage } from "./image.mjs";
@@ -112,12 +113,12 @@ async function drawImage(cfg, messages, call, replyText, left) {
  * @param {number} started 开始时间（毫秒），用来算还剩多少时间
  * @returns {Promise<{ok:boolean,kind:"text",text:string,refinements:string[],error?:string}>} 本次结果；失败时 text 是给用户看的说明
  */
-async function compose(cfg, messages, started) {
+async function compose(cfg, messages, started, composeKind = "compose") {
 	const input = cfg.vision ? messages : stripImages(messages);
 	try {
-		const reply = await callModel(cfg, input, { system: composeSystem(cfg.composePrompt), timeout: secondsLeft(started, cfg.timeout) });
+		const reply = await callModel(cfg, input, { system: composeSystem(cfg.composePrompt, composeKind), timeout: secondsLeft(started, cfg.timeout) });
 		const { body, refinements } = splitCompose(reply.text);
-		return body ? { ok: true, kind: "text", text: body, refinements } : { ...failure(cfg, "模型没有返回内容。"), refinements: BLANK_REFINEMENTS };
+		return body ? { ok: true, kind: "text", text: body, refinements, ...(reply.usage && { usage: reply.usage }) } : { ...failure(cfg, "模型没有返回内容。"), refinements: BLANK_REFINEMENTS };
 	} catch (error) {
 		return { ...failure(cfg, reasonOf(error)), refinements: BLANK_REFINEMENTS };
 	}
@@ -128,14 +129,14 @@ async function compose(cfg, messages, started) {
  * @param {object} cfg resolveConfig 的成功结果
  * @param {object[]} messages 内部消息
  * @param {number} started 开始时间（毫秒），用来算还剩多少时间
- * @returns {Promise<{ok:boolean,kind:"text",text:string,annotations?:object[],error?:string}>} 本次结果；失败时 text 是给用户看的说明
+ * @returns {Promise<{ok:boolean,kind:"text",text:string,annotations?:object[],usage?:object,error?:string}>} 本次结果；失败时 text 是给用户看的说明
  */
 async function see(cfg, messages, started) {
 	if (!cfg.vision) return { ok: false, kind: "text", text: noVisionText(cfg), error: "当前模型不支持识图" };
 	try {
 		const reply = await callModel(cfg, messages, { system: cfg.visionPrompt, timeout: secondsLeft(started, cfg.timeout) });
 		const text = reply.text.trim();
-		return text ? { ok: true, kind: "text", text, ...(reply.annotations && { annotations: reply.annotations }) } : failure(cfg, "模型没有返回内容。");
+		return text ? { ok: true, kind: "text", text, ...(reply.annotations && { annotations: reply.annotations }), ...(reply.usage && { usage: reply.usage }) } : failure(cfg, "模型没有返回内容。");
 	} catch (error) {
 		return failure(cfg, reasonOf(error), imageHint(error));
 	}
@@ -146,7 +147,7 @@ async function see(cfg, messages, started) {
  * @param {object} cfg resolveConfig 的成功结果
  * @param {object[]} messages 内部消息
  * @param {number} started 开始时间（毫秒），用来算还剩多少时间
- * @returns {Promise<{ok:boolean,kind:"text"|"image",text:string,annotations?:object[],error?:string,image?:object}>} 本次结果；失败时 text 是给用户看的说明；annotations 是联网搜索的来源引用
+ * @returns {Promise<{ok:boolean,kind:"text"|"image",text:string,annotations?:object[],usage?:object,error?:string,image?:object}>} 本次结果；失败时 text 是给用户看的说明；annotations 是联网搜索的来源引用
  */
 async function converse(cfg, messages, started) {
 	const left = () => secondsLeft(started, cfg.timeout);
@@ -160,10 +161,31 @@ async function converse(cfg, messages, started) {
 		return failure(cfg, reasonOf(error), imageHint(error));
 	}
 	const call = reply.toolCalls.find(item => item.name === IMAGE_TOOL.name);
-	if (call) return drawImage(cfg, messages, call, reply.text, left);
+	if (call) {
+		const drawn = await drawImage(cfg, messages, call, reply.text, left);
+		return reply.usage ? { ...drawn, usage: reply.usage } : drawn;
+	}
 	const text = reply.text.trim();
-	return text ? { ok: true, kind: "text", text, ...(reply.annotations && { annotations: reply.annotations }) } : fail("模型没有返回内容。");
+	return text ? { ok: true, kind: "text", text, ...(reply.annotations && { annotations: reply.annotations }), ...(reply.usage && { usage: reply.usage }) } : fail("模型没有返回内容。");
 }
+
+/** 在最后一条用户消息的第一个文本片段上解析并剥离语音口令（不修改入参） */
+function applyDirective(messages) {
+	const lastIndex = messages.findLastIndex(m => m.role === "user");
+	if (lastIndex < 0) return { directive: null, messages };
+	const target = messages[lastIndex];
+	const partIndex = target.parts.findIndex(p => p.type === "text" && !p.text.startsWith("[图片："));
+	if (partIndex < 0) return { directive: null, messages };
+	const directive = parseVoiceDirective(target.parts[partIndex].text);
+	if (!directive.matched) return { directive: null, messages };
+	const nextParts = target.parts.map((part, idx) => (idx === partIndex ? { ...part, text: directive.cleaned } : part));
+	const nextMessages = messages.map((msg, idx) => (idx === lastIndex ? { ...msg, parts: nextParts } : msg));
+	return { directive, messages: nextMessages };
+}
+
+/** 按场景执行一次模型调用 */
+const executeFeature = ({ mode, feature, composeKind }, cfg, messages, started) =>
+	mode === "compose" ? compose(cfg, messages, started, composeKind) : feature === "vision" ? see(cfg, messages, started) : converse(cfg, messages, started);
 
 /**
  * 这条请求属于哪段会话、前文是什么。追问发往 /v1/sessions/<会话号>/responses，请求里只有新的一句话，
@@ -217,18 +239,69 @@ export async function run() {
 			return finish({});
 		}
 
-		const { mode, contentKey, feature } = request;
+		const { mode, contentKey, feature, composeKind } = request;
 		if (!isEnabled(args, feature)) {
 			log.info(`${FEATURE_NAMES[feature]}已在设置里关闭，原样放行`);
 			recordPass(feature);
 			return finish({});
 		}
-		const { session, messages } = openSession(globalThis.$request?.url, request.messages);
-		const cfg = resolveConfig(args);
+		const directivesOn = args.EnableDirectives !== "0";
+		const { directive, messages: askedMessages } = feature === "chat" && directivesOn ? applyDirective(request.messages) : { directive: null, messages: request.messages };
+		if (directive?.passthrough) {
+			log.info("命中语音口令，原样放行给千问");
+			recordPass(feature);
+			return finish({});
+		}
+		const effectiveArgs = directive
+			? {
+					...args,
+					...(directive.provider && { Provider: directive.provider }),
+					...(directive.effort && { ReasoningEffort: directive.effort }),
+					...(directive.webSearch && { WebSearch: "1" }),
+				}
+			: args;
+		const { session, messages } = openSession(globalThis.$request?.url, askedMessages);
+		let cfg = resolveFeatureConfig(effectiveArgs, feature);
 		const started = Date.now();
-		const outcome = cfg.ok ? await (mode === "compose" ? compose : feature === "vision" ? see : converse)(cfg, messages, started) : { ok: false, kind: "text", text: lines("还没配置好", `原因：${cfg.error}`, `处理：${FIX_HINT}`), error: cfg.error };
+		let outcome = cfg.ok ? await executeFeature({ mode, feature, composeKind }, cfg, messages, started) : { ok: false, kind: "text", text: lines("还没配置好", `原因：${cfg.error}`, `处理：${FIX_HINT}`), error: cfg.error };
+
+		// 主模型失败时自动兜底（退回千问或切备用模型）
+		if (cfg.ok && !outcome.ok) {
+			const fallback = resolveFallbackConfig(args);
+			if (fallback?.ok && fallback.kind === "qianwen") {
+				log.warn(`主模型失败（${outcome.error}），自动兜底放行给千问`);
+				recordPass(feature);
+				return finish({});
+			}
+			if (fallback?.ok && (fallback.provider !== cfg.provider || fallback.model !== cfg.model)) {
+				const budget = Math.min(35, Math.max(0, 112 - Math.floor((Date.now() - started) / 1000)));
+				if (budget >= MIN_SECONDS) {
+					log.warn(`主模型 ${cfg.label} 失败，改用备用模型 ${fallback.label} · ${fallback.model}`);
+					const backupStart = Date.now();
+					const backupOutcome = await executeFeature({ mode, feature, composeKind }, { ...fallback, timeout: Math.min(fallback.timeout, budget) }, messages, backupStart);
+					if (backupOutcome.ok) {
+						cfg = fallback;
+						outcome = { ...backupOutcome, fallback: true };
+					}
+				}
+			}
+		}
+
 		const ms = Date.now() - started;
-		recordRequest({ ok: outcome.ok, kind: outcome.kind, feature, provider: cfg.provider, label: cfg.label, model: cfg.model, ms, chars: outcome.text.length, error: outcome.error });
+		recordRequest({
+			ok: outcome.ok,
+			kind: outcome.kind,
+			feature,
+			provider: cfg.provider,
+			label: cfg.label,
+			model: cfg.model,
+			ms,
+			chars: outcome.text.length,
+			error: outcome.error,
+			...(outcome.usage && { usage: outcome.usage }),
+			...(outcome.fallback && { fallback: true }),
+			...(directive?.labels?.length && { directive: directive.labels.join(" · ") }),
+		});
 		log.info(`${outcome.kind === "image" ? "绘图" : ACTION[feature]} ${cfg.label ?? "-"} ${cfg.model ?? "-"} ${outcome.ok ? "成功" : `失败：${outcome.error}`} · ${ms} 毫秒 · ${outcome.text.length} 字`);
 
 		if (outcome.ok) {

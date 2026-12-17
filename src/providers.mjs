@@ -2,82 +2,131 @@ import { customProviderId, parseProviderId } from "./custom.mjs";
 
 /** DeepSeek 的联网搜索和读链接：由服务商自己执行，请求里只要声明（见 docs/DEVELOPMENT.md） */
 export const DEEPSEEK_WEB_TOOLS = [{ type: "deepseek_web_search" }, { type: "deepseek_read_url" }];
+/** OpenAI / Grok Responses API 原生联网搜索工具 */
+export const RESPONSES_WEB_TOOLS = [{ type: "web_search" }];
+/** Claude Messages API 原生联网搜索工具 */
+export const CLAUDE_WEB_TOOLS = [{ type: "web_search_20250305", name: "web_search", max_uses: 5 }];
+/** Gemini 原生 Google Search Grounding 工具 */
+export const GEMINI_WEB_TOOLS = [{ google_search: {} }];
 
-/** OpenAI 思考等级选项：low/medium/high/xhigh/max 对应 gpt-6.3-astra 的五档推理强度；auto 表示不传，由模型自行决定 */
+/** 跨服务商统一的思考等级取值集合 */
+export const REASONING_EFFORTS = ["off", "low", "medium", "high", "xhigh", "max", "auto"];
+/** 向后兼容旧常量名 */
 export const OPENAI_REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max", "auto"];
 export const DEFAULT_OPENAI_REASONING_EFFORT = "low";
+
+/** Claude 各档思考等级对应的 budget_tokens */
+const CLAUDE_THINKING_BUDGET = { low: 2048, medium: 6144, high: 12000, xhigh: 12000, max: 12000 };
 
 /** 是否为 GPT-6.3 Astra 系列（含 gpt-6.3-astra-fast），官方推荐走 Responses API */
 export const isAstraModel = model => /^gpt-6\.3-astra(?:$|[-.])/i.test(String(model ?? "").trim());
 
+/** 各内置服务商支持的思考等级（用于面板下拉选项） */
+export const PROVIDER_REASONING = {
+	openai: { default: "low", options: ["low", "medium", "high", "xhigh", "max", "auto"] },
+	grok: { default: "low", options: ["low", "medium", "high", "auto"] },
+	claude: { default: "auto", options: ["auto", "off", "low", "medium", "high"] },
+	gemini: { default: "auto", options: ["auto", "off", "low", "medium", "high", "xhigh"] },
+	deepseek: { default: "off", options: ["off", "high", "auto"] },
+};
+
+const normEffort = value => String(value ?? "").trim().toLowerCase();
+
 /**
  * 内置服务商表。想再兼容一家，在这里加一行即可（OpenAI 兼容的也可以直接用 relay）。
  *
- * - format "openai"：OpenAI 兼容接口（/chat/completions），绝大多数服务商都是这种
- * - format "anthropic"：Claude 的 Messages 接口（/messages）
- * - arg：模块参数的前缀，如 Grok → GrokKey / GrokModel
- * - vision：模型能否看图。为 false 时，图片会先被换成一句文字说明，避免模型瞎编
- * - textOnly：能看图的服务商里，个别不能看图的型号（模型名匹配就当不能识图）
- * - body：对话请求里固定带的额外参数，参数是模型名，返回 {} 表示不带
- * - serverTools：服务商自己执行的工具（联网搜索之类），参数是模型名，返回要放进 tools 的数组；用户打开 WebSearch 才会带上
- * - site：响应里 continue_url 指向的网页（继续对话的入口）
- * - maxTokensField：设置「最多生成多少 token」时用的字段名，默认 max_tokens
- * - image：这家有画图接口，一般是 OpenAI 风格的 /images/generations（Gemini 例外，走原生接口，见 image.mjs）。
- *   model 是默认模型名，body(model) 返回各家需要额外带的参数。画图和对话共用同一家的密钥
- * - thirdParty：第三方中转（不是官方服务）。Claude 格式时认证头两种都带，见 llm.mjs 的 authHeaders
- *
- * 除了这里的内置服务商，还可以在设置面板里添加自定义服务商（见 custom.mjs），Provider 填 custom:<编号>。
+ * - format / formatFor：接口格式（openai / responses / anthropic / gemini）
+ * - body(model, effort, webSearch)：请求体额外参数（如思考等级）
+ * - serverTools(model)：开启 WebSearch 时附带的服务端联网工具
+ * - searchBlocksImage：开启联网搜索时是否需要禁用画图工具（DeepSeek 与 Gemini 原生联网不可与客户端函数工具混用）
  */
 export const PROVIDERS = {
 	grok: {
 		label: "Grok",
 		arg: "Grok",
 		format: "openai",
+		formatFor: (_, webSearch) => (webSearch ? "responses" : "openai"),
 		baseURL: "https://api.x.ai/v1",
 		model: "grok-4.7",
 		vision: true,
-		// 默认强度 high 很慢（官方示例 15 到 47 秒，low 只要 2 到 9 秒）；grok-4.3 到 4.7 都认 reasoning_effort
-		body: model => (/^grok-4\.[3-7]$/i.test(model) ? { reasoning_effort: "low" } : {}),
+		body: (model, effort = "", webSearch = false) => {
+			const level = normEffort(effort);
+			const mapped = level === "xhigh" || level === "max" ? "high" : level === "off" ? "" : level;
+			if (webSearch) {
+				if (mapped && mapped !== "auto") return { reasoning: { effort: mapped } };
+				return /^grok-4\.[3-7]$/i.test(model) && mapped !== "auto" ? { reasoning: { effort: "low" } } : {};
+			}
+			if (mapped && mapped !== "auto") return { reasoning_effort: mapped };
+			return /^grok-4\.[3-7]$/i.test(model) && mapped !== "auto" ? { reasoning_effort: "low" } : {};
+		},
+		serverTools: () => RESPONSES_WEB_TOOLS,
+		searchNote: "使用 xAI 原生联网搜索（Responses API），可与画图同时开启。",
 		site: "https://grok.com",
-		// max_tokens 已弃用；max_completion_tokens 只限可见的回答，不把推理算进去
 		maxTokensField: "max_completion_tokens",
 		image: { model: "grok-imagine-image-2.0" },
 	},
-	claude: { label: "Claude", arg: "Claude", format: "anthropic", baseURL: "https://api.anthropic.com/v1", model: "claude-sonnet-5-5", vision: true, site: "https://claude.ai" },
+	claude: {
+		label: "Claude",
+		arg: "Claude",
+		format: "anthropic",
+		baseURL: "https://api.anthropic.com/v1",
+		model: "claude-sonnet-5-5",
+		vision: true,
+		body: (_, effort = "") => {
+			const level = normEffort(effort);
+			if (!level || level === "auto") return {};
+			if (level === "off") return { thinking: { type: "disabled" } };
+			const budget = CLAUDE_THINKING_BUDGET[level];
+			return budget ? { thinking: { type: "enabled", budget_tokens: budget } } : {};
+		},
+		serverTools: () => CLAUDE_WEB_TOOLS,
+		searchNote: "使用 Claude 原生联网搜索，回答附来源引用卡片，可与画图同时开启。",
+		site: "https://claude.ai",
+	},
 	openai: {
 		label: "ChatGPT",
 		arg: "OpenAI",
 		format: "openai",
-		// gpt-6.3-astra 系列官方推荐走 Responses 接口（/v1/responses，store: false，原生支持推理强度与工具调用）
-		formatFor: model => (isAstraModel(model) ? "responses" : "openai"),
+		// gpt-6.3-astra 系列及开启联网搜索时均走 OpenAI 官方 Responses API（store: false，原生支持推理强度、联网和工具调用）
+		formatFor: (model, webSearch) => (isAstraModel(model) || webSearch ? "responses" : "openai"),
 		baseURL: "https://api.openai.com/v1",
 		model: "gpt-6.3-astra",
 		vision: true,
-		// gpt-6.3-astra 默认 low（Siri 响应快、不易超时），可由 OpenAIReasoningEffort 切换 low/medium/high/xhigh/max/auto；
-		// 旧模型 gpt-6-luna 未显式选档时保持 reasoning_effort: none（兼容画图工具）；其他模型仅在显式指定思考等级时传 reasoning_effort
-		body: (model, effort = "") => {
-			const level = String(effort ?? "")
-				.trim()
-				.toLowerCase();
-			if (isAstraModel(model)) {
+		body: (model, effort = "", webSearch = false) => {
+			const level = normEffort(effort);
+			const responses = isAstraModel(model) || webSearch;
+			if (responses) {
 				if (level === "auto") return {};
-				return { reasoning: { effort: level || DEFAULT_OPENAI_REASONING_EFFORT } };
+				if (level === "off") return isAstraModel(model) ? { reasoning: { effort: "low" } } : {};
+				return { reasoning: { effort: level || (isAstraModel(model) ? DEFAULT_OPENAI_REASONING_EFFORT : "") } };
 			}
-			if (level && level !== "auto") return { reasoning_effort: level };
+			if (level && level !== "auto") return { reasoning_effort: level === "off" ? "none" : level };
 			return /^gpt-6-luna$/i.test(model) ? { reasoning_effort: "none" } : {};
 		},
+		serverTools: () => RESPONSES_WEB_TOOLS,
+		searchNote: "使用 OpenAI 原生联网搜索（Responses API），附来源卡片且可与画图同时开启。",
 		site: "https://chatgpt.com",
 		maxTokensField: "max_completion_tokens",
-		// gpt-image 系列默认返回很大的 PNG，改成 JPEG 才放得进 Surge 的本地存储
 		image: { model: "gpt-image-2.6-flare", body: model => (model.startsWith("gpt-image") ? { output_format: "jpeg" } : {}) },
 	},
 	gemini: {
 		label: "Gemini",
 		arg: "Gemini",
 		format: "openai",
+		formatFor: (_, webSearch) => (webSearch ? "gemini" : "openai"),
 		baseURL: "https://generativelanguage.googleapis.com/v1beta/openai",
 		model: "gemini-3.5-flash-lite",
 		vision: true,
+		body: (_, effort = "", webSearch = false) => {
+			if (webSearch) return {};
+			const level = normEffort(effort);
+			if (!level || level === "auto") return {};
+			if (level === "off") return { reasoning_effort: "none" };
+			return { reasoning_effort: level === "max" ? "high" : level };
+		},
+		serverTools: () => GEMINI_WEB_TOOLS,
+		searchBlocksImage: true,
+		searchNote: "使用 Google Search 原生联网搜索，附来源卡片；开启时不能画图。",
 		site: "https://gemini.google.com",
 		image: { model: "gemini-nano-banana-3" },
 	},
@@ -89,13 +138,17 @@ export const PROVIDERS = {
 		model: "deepseek-flash",
 		vision: true,
 		textOnly: /^deepseek-v4-pro/i,
-		// 默认开思考，而带工具的请求要回传全部历史思考内容，否则 400；关掉思考，和原来的 deepseek-chat 一样
-		body: () => ({ thinking: { type: "disabled" } }),
-		// 官方文档只列了 deepseek-flash；关思考时是普通联网搜索，回答带引用
+		body: (_, effort = "") => {
+			const level = normEffort(effort);
+			if (level === "auto") return {};
+			if (["low", "medium", "high", "xhigh", "max"].includes(level)) return { thinking: { type: "enabled" } };
+			return { thinking: { type: "disabled" } };
+		},
 		serverTools: model => (/^deepseek-flash$/i.test(model) ? DEEPSEEK_WEB_TOOLS : []),
+		searchBlocksImage: true,
+		searchNote: "只有 deepseek-flash 支持，开启时不能画图。",
 		site: "https://chat.deepseek.com",
 	},
-	// 地址、格式、模型名都由用户在模块参数里填
 	relay: { label: "中转", arg: "Relay", format: "openai", baseURL: "", model: "", vision: true, site: "", image: { model: "" }, thirdParty: true },
 };
 

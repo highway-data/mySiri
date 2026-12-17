@@ -60,7 +60,17 @@ test("state：服务商清单包含每家的默认模型、能不能画图、能
 		["grok", "claude", "openai", "gemini", "deepseek", "relay"],
 	);
 	const by = id => providers.find(item => item.id === id);
-	assert.deepEqual(by("grok"), { id: "grok", label: "Grok", arg: "Grok", model: "grok-4.7", relay: false, balance: false, image: { model: "grok-imagine-image-2.0" } });
+	assert.deepEqual(by("grok"), {
+		id: "grok",
+		label: "Grok",
+		arg: "Grok",
+		model: "grok-4.7",
+		relay: false,
+		balance: false,
+		image: { model: "grok-imagine-image-2.0" },
+		search: { blocksImage: false, note: "使用 xAI 原生联网搜索（Responses API），可与画图同时开启。" },
+		reasoning: { default: "low", options: ["low", "medium", "high", "auto"] },
+	});
 	assert.equal(by("deepseek").balance, true);
 	assert.equal(by("deepseek").image, null);
 	assert.equal(by("claude").image, null);
@@ -406,7 +416,8 @@ test("reset 清掉面板里保存的全部设置，改回用模块参数；clear
 	surge.store.set("SiriLLM", JSON.stringify({ ok: 2, fail: 1, last: { ok: true, kind: "text", t: 1, ms: 1, chars: 1 }, balance: { id: "x", text: "¥1.00", t: 1 }, images: ["a"] }));
 
 	let view = await api("clear-stats");
-	assert.deepEqual(view.stats, { ok: 0, fail: 0, passed: 0, total: 0, rate: null, average: "" });
+	const zeroUsage = { input: 0, output: 0, reasoning: 0, total: 0 };
+	assert.deepEqual(view.stats, { ok: 0, fail: 0, passed: 0, total: 0, rate: null, average: "", today: zeroUsage, usage: zeroUsage });
 	assert.deepEqual(view.history, []);
 	assert.equal(view.values.Provider, "claude", "设置还在");
 	const state = readState();
@@ -574,7 +585,8 @@ test("state：统计和请求记录——成功率、放行次数、平均耗时
 		}),
 	);
 	const view = await api("state");
-	assert.deepEqual(view.stats, { ok: 3, fail: 1, passed: 2, total: 4, rate: 75, average: "3.0 秒" });
+	const zeroUsage = { input: 0, output: 0, reasoning: 0, total: 0 };
+	assert.deepEqual(view.stats, { ok: 3, fail: 1, passed: 2, total: 4, rate: 75, average: "3.0 秒", today: zeroUsage, usage: zeroUsage });
 	assert.deepEqual(
 		view.history.map(entry => [entry.feature, entry.pass, entry.ok, entry.kind]),
 		[
@@ -593,7 +605,8 @@ test("state：统计和请求记录——成功率、放行次数、平均耗时
 test("state：一条请求都没有时，成功率是 null，平均耗时是空，请求记录是空数组", async () => {
 	fresh({});
 	const view = await api("state");
-	assert.deepEqual(view.stats, { ok: 0, fail: 0, passed: 0, total: 0, rate: null, average: "" });
+	const zeroUsage = { input: 0, output: 0, reasoning: 0, total: 0 };
+	assert.deepEqual(view.stats, { ok: 0, fail: 0, passed: 0, total: 0, rate: null, average: "", today: zeroUsage, usage: zeroUsage });
 	assert.deepEqual(view.history, []);
 	surge.store.set("SiriLLM", JSON.stringify({ ok: 0, fail: 2, history: "坏掉的" }));
 	const bad = await api("state");

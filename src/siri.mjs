@@ -29,8 +29,15 @@ export const IMAGE_GONE = "[图片：之前发送过一张图片，现在没有�
 export function detectRequest(body) {
 	const key = body?.response_format?.json_schema?.content_property;
 	const group = String(body?.configuration?.response_configuration_group_id ?? "");
-	const compose = /^compose/i.test(group) || (typeof key === "string" && key !== "" && key !== "content");
-	return { mode: compose ? "compose" : "chat", contentKey: typeof key === "string" && key ? key : compose ? "body" : "content" };
+	const writing = /^(?:compose|writing|proofread|rewrite|summary|summarize|key_?points|table)/i.test(group);
+	const compose = writing || (typeof key === "string" && key !== "" && key !== "content");
+	let composeKind = "compose";
+	if (/proofread/i.test(group)) composeKind = "proofread";
+	else if (/rewrite/i.test(group)) composeKind = "rewrite";
+	else if (/summar/i.test(group)) composeKind = "summary";
+	else if (/key_?points|bullet|list/i.test(group)) composeKind = "key_points";
+	else if (/table/i.test(group)) composeKind = "table";
+	return { mode: compose ? "compose" : "chat", ...(compose && composeKind !== "compose" ? { composeKind } : {}), contentKey: typeof key === "string" && key ? key : compose ? "body" : "content" };
 }
 
 /**

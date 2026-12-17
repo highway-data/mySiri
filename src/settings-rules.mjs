@@ -1,7 +1,7 @@
 import { IMAGE_PROVIDERS, TIMEOUT, normalizeRelayURL } from "./config.mjs";
 import { FORMATS, MAX_CUSTOM, TOKEN_FIELDS, VISION_MODES, isCustomId, parseBody, parseCustomName, parseHeaders, parseProviderId } from "./custom.mjs";
 import { FEATURES } from "./features.mjs";
-import { OPENAI_REASONING_EFFORTS, PROVIDERS, resolveProviderName } from "./providers.mjs";
+import { OPENAI_REASONING_EFFORTS, PROVIDERS, REASONING_EFFORTS, resolveProviderName } from "./providers.mjs";
 
 /**
  * 设置面板提交的值的校验规则。每一项设置（名字和模块参数一一对应）有一条规则：
@@ -98,11 +98,31 @@ const RULES = {
 		if (!text) return ok("");
 		return ["openai", "anthropic", "claude"].includes(text) ? ok(text === "openai" ? "openai" : "anthropic") : fail("接口格式只能选 OpenAI 或 Claude。");
 	},
-	OpenAIReasoningEffort: raw => {
+	ReasoningEffort: raw => {
 		const text = raw.trim().toLowerCase();
 		if (!text) return ok("");
-		return OPENAI_REASONING_EFFORTS.includes(text) ? ok(text) : fail(`思考等级只能选：${OPENAI_REASONING_EFFORTS.join("、")}。`);
+		return REASONING_EFFORTS.includes(text) ? ok(text) : fail(`思考等级只能选：${REASONING_EFFORTS.join("、")}。`);
 	},
+	VisionProvider: raw => {
+		if (!raw.trim()) return ok("");
+		const name = resolveProviderName(raw);
+		return name ? ok(name) : fail(`视觉智能服务商填得不对：${raw.trim()}`);
+	},
+	VisionModel: model("视觉智能的模型名称"),
+	ComposeProvider: raw => {
+		if (!raw.trim()) return ok("");
+		const name = resolveProviderName(raw);
+		return name ? ok(name) : fail(`写作工具服务商填得不对：${raw.trim()}`);
+	},
+	ComposeModel: model("写作工具的模型名称"),
+	FallbackProvider: raw => {
+		const text = raw.trim();
+		if (!text) return ok("");
+		if (/^(?:qianwen|\u5343\u95ee)$/i.test(text)) return ok("qianwen");
+		const name = resolveProviderName(text);
+		return name ? ok(name) : fail(`备用服务商填得不对：${text}`);
+	},
+	FallbackModel: model("备用模型名称"),
 	ImageProvider: raw => {
 		if (!raw.trim()) return ok("");
 		const name = resolveProviderName(raw);
@@ -146,9 +166,10 @@ RULES.VisionPrompt = raw => {
 	const out = RULES.SystemPrompt(raw);
 	return out.error ? fail(out.error.replace("系统提示词", "视觉智能提示词")) : out;
 };
-// 接管项的开关，和联网搜索的开关
+// 接管项的开关、联网搜索和语音口令开关
 for (const { arg } of FEATURES) RULES[arg] = toggle;
 RULES.WebSearch = toggle;
+RULES.EnableDirectives = toggle;
 // 每家服务商的密钥和模型名称
 for (const { arg, label } of Object.values(PROVIDERS)) {
 	RULES[`${arg}Key`] = secret(`${label} 的密钥`);

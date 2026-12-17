@@ -132,13 +132,14 @@ test("resolveConfig：WebSearch 只认 1；打开后 deepseek-flash 带上联网
 	assert.deepEqual(ds({ WebSearch: "1", DeepSeekModel: "DeepSeek-Flash" }).serverTools, DEEPSEEK_WEB_TOOLS, "模型名不分大小写");
 
 	for (const model of ["deepseek-v4-pro", "deepseek-chat", "deepseek-flash-x"]) assert.equal(ds({ WebSearch: "1", DeepSeekModel: model }).serverTools, undefined, model);
+	// 其余 4 家内置服务商也支持各自原生联网搜索；中转不自带联网工具
 	for (const [provider, key] of [
 		["grok", "GrokKey"],
 		["claude", "ClaudeKey"],
 		["openai", "OpenAIKey"],
 		["gemini", "GeminiKey"],
 	]) {
-		assert.equal(resolveConfig({ Provider: provider, [key]: "k", WebSearch: "1" }).serverTools, undefined, provider);
+		assert.ok(resolveConfig({ Provider: provider, [key]: "k", WebSearch: "1" }).serverTools?.length > 0, provider);
 	}
 	assert.equal(resolveConfig({ Provider: "relay", RelayURL: "https://a.com/v1", RelayModel: "m", WebSearch: "1" }).serverTools, undefined);
 

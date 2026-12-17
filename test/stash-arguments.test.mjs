@@ -14,8 +14,8 @@ const text = renderStash({ version: "1.2.3", date: "2026-11-05 03:12:00", script
 const doc = parseYaml(text);
 const declared = doc.arguments;
 const names = ARGUMENTS.map(({ name }) => name);
-const SWITCHES = ["EnableChat", "EnableCompose", "EnableVision", "EnableAccount", "WebSearch"];
-const SELECTS = ["Provider", "OpenAIReasoningEffort", "RelayFormat", "LogLevel"];
+const SWITCHES = ["EnableChat", "EnableCompose", "EnableVision", "EnableAccount", "EnableDirectives", "WebSearch"];
+const SELECTS = ["Provider", "ReasoningEffort", "RelayFormat", "LogLevel"];
 const ALLOWED = {
 	input: ["type", "title", "description", "default", "required", "value-type", "min-length", "max-length", "minimum", "maximum"],
 	select: ["type", "title", "description", "default", "required", "options"],

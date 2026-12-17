@@ -41,19 +41,42 @@ function patchState(patch) {
  */
 const pushHistory = (history, entry) => [entry, ...(Array.isArray(history) ? history : [])].slice(0, KEEP_HISTORY);
 
+/** 把毫秒时间戳格式化成 YYYY-MM-DD（本地日期，用于按天统计 Token） */
+const dayOf = ts => {
+	const d = new Date(ts);
+	const pad = n => String(n).padStart(2, "0");
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
+/** 累加一份 Token 用量 */
+const addUsage = (base, usage) => ({
+	input: (base?.input ?? 0) + (usage.input ?? 0),
+	output: (base?.output ?? 0) + (usage.output ?? 0),
+	reasoning: (base?.reasoning ?? 0) + (usage.reasoning ?? 0),
+	total: (base?.total ?? 0) + (usage.total ?? 0),
+});
+
 /**
- * 记录一次请求的结果，并累加成功 / 失败次数。
- * @param {{ok:boolean,kind:"text"|"image",feature?:"chat"|"compose"|"vision",provider?:string,label?:string,model?:string,ms:number,chars:number,error?:string}} result 本次结果
+ * 记录一次请求的结果，并累加成功 / 失败次数与 Token 用量。
+ * @param {{ok:boolean,kind:"text"|"image",feature?:"chat"|"compose"|"vision",provider?:string,label?:string,model?:string,ms:number,chars:number,error?:string,usage?:{input:number,output:number,reasoning:number,total:number},fallback?:boolean,directive?:string}} result 本次结果
  */
 export function recordRequest(result) {
 	const state = readState();
-	const entry = { ...result, t: Date.now(), error: result.error?.slice(0, 200) };
-	patchState({
+	const now = Date.now();
+	const entry = { ...result, t: now, error: result.error?.slice(0, 200) };
+	const patch = {
 		ok: (state.ok ?? 0) + (result.ok ? 1 : 0),
 		fail: (state.fail ?? 0) + (result.ok ? 0 : 1),
 		last: entry,
 		history: pushHistory(state.history, entry),
-	});
+	};
+	if (result.usage && result.usage.total > 0) {
+		const day = dayOf(now);
+		const prevToday = state.today?.day === day ? state.today : { day, input: 0, output: 0, reasoning: 0, total: 0 };
+		patch.usage = addUsage(state.usage, result.usage);
+		patch.today = { day, ...addUsage(prevToday, result.usage) };
+	}
+	patchState(patch);
 }
 
 /**
@@ -73,9 +96,9 @@ export function recordTest({ ok, ms, provider, model, error }) {
 	patchState({ test: { ok, ms, provider, model, t: Date.now(), error: error?.slice(0, 200) } });
 }
 
-/** 清除累计次数、放行次数、请求记录、最近一次请求和测试结果（余额缓存和已生成的图片不动） */
+/** 清除累计次数、放行次数、Token 统计、请求记录、最近一次请求和测试结果（余额缓存和已生成的图片不动） */
 export function resetStats() {
-	patchState({ ok: 0, fail: 0, passed: 0, last: undefined, test: undefined, history: undefined });
+	patchState({ ok: 0, fail: 0, passed: 0, last: undefined, test: undefined, history: undefined, usage: undefined, today: undefined });
 }
 
 /**

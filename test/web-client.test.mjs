@@ -96,7 +96,7 @@ test("概览：自己搭的中转可以不填密钥，这一行写明「中转�
 test("概览：「数据」显示成功率（带进度条和颜色）、请求数、平均耗时；「最近请求」从新到旧，放行的标灰、失败的标红并带原因", async () => {
 	const panel = await openPanel({ args: GROK, seed: seedHistory });
 	const tiles = panel.tiles();
-	assert.deepEqual(Object.keys(tiles), ["成功率", "请求", "余额", "平均耗时"]);
+	assert.deepEqual(Object.keys(tiles), ["成功率", "请求", "今日 Token", "累计 Token", "余额", "平均耗时"]);
 	assert.equal(tiles["成功率"].value, "67%");
 	assert.equal(tiles["成功率"].note, "成功 2 次 · 失败 1 次");
 	assert.equal(tiles["成功率"].meter.getAttribute("aria-label"), "成功率 67%");
@@ -316,7 +316,7 @@ test("对话模型：中转多出「地址」「接口格式」；换服务商�
 	assert.equal(panel.barShown(), false, "改回原值，不再算修改");
 
 	panel.choose(panel.select("对话模型", "服务商"), "grok");
-	assert.deepEqual(panel.labels("对话模型"), ["服务商", "模型", "密钥"]);
+	assert.deepEqual(panel.labels("对话模型"), ["服务商", "模型", "思考等级", "密钥"]);
 	assert.equal(panel.input("对话模型", "模型").value, "grok-4.7");
 	assert.equal(panel.input("对话模型", "密钥").attrs.placeholder, "必填");
 	assert.equal(panel.barShown(), true);
@@ -723,7 +723,7 @@ test("放弃：各份提示词的草稿和「自定义」状态都回到由内�
 test("接管：四类请求各一张卡片，默认全开；每张写明识别依据、做什么、打开和关闭会怎样；当前状态那一句高亮", async () => {
 	const panel = await openPanel({ args: GROK });
 	panel.go("接管");
-	assert.deepEqual(panel.titles(), ["视觉智能", "写作工具", "Siri 对话", "设置页账号名"]);
+	assert.deepEqual(panel.titles(), ["语音口令快捷调度", "视觉智能", "写作工具", "Siri 对话", "设置页账号名"]);
 	assert.match(panel.app.querySelector(".intro").textContent, /这里决定哪些请求交给你的模型。.*User-Agent.*默认全部打开，改完要点「保存」。/);
 	for (const item of describeFeatures({})) {
 		assert.equal(panel.isOn(item.name), true, item.name);
@@ -788,22 +788,22 @@ test("接管：点开关只改草稿（栏里多一项）；再点回去就不�
 	assert.deepEqual(panel.pill(), { text: "部分已关闭", tone: "warn" });
 });
 
-test("联网搜索：只有对话用 DeepSeek 时才有这张卡片；点开关只改草稿，保存后写进设置；打开后绘图卡片提示这时不能画图", async () => {
-	const grok = await openPanel({ args: GROK });
-	grok.go("模型");
-	assert.ok(!grok.titles().includes("联网搜索"), "别家服务商没有联网搜索");
+test("联网搜索：五家内置服务商均支持；中转无此卡片；DeepSeek 打开后提示这时不能画图", async () => {
+	const relayPanel = await openPanel({ args: RELAY });
+	relayPanel.go("模型");
+	assert.ok(!relayPanel.titles().includes("联网搜索"), "普通中转没有联网搜索卡片");
 
 	const panel = await openPanel({ args: { Provider: "deepseek", DeepSeekKey: "sk-ds-1234567890abcdef", ImageProvider: "grok", GrokKey: "xai-abcdefghijkl" } });
 	assert.equal(panel.isOn("联网搜索"), false, "默认关着");
-	assert.deepEqual(panel.activeNote("联网搜索"), ["关闭：只用模型自己的知识回答。"]);
-	assert.equal(panel.section("联网搜索").querySelector(".hint").textContent, "只有 deepseek-flash 支持");
+	assert.deepEqual(panel.activeNote("联网搜索"), ["关闭：只用模型自己的知识回答（也可用语音口令「上网查…」单次开启）。"]);
+	assert.equal(panel.section("联网搜索").querySelector(".hint").textContent, "只有 deepseek-flash 支持，开启时不能画图。");
 	assert.ok(!panel.section("绘图").querySelector(".foot").textContent.includes("联网搜索"));
 
 	const calls = panel.calls.length;
 	panel.toggle("联网搜索");
 	assert.equal(panel.isOn("联网搜索"), true);
-	assert.deepEqual(panel.activeNote("联网搜索"), ["打开：这时 Siri 不能画图。"]);
-	assert.match(panel.section("绘图").querySelector(".foot").textContent, /联网搜索打开着，这时不能画图/);
+	assert.deepEqual(panel.activeNote("联网搜索"), ["打开：联网搜索生效，这时 Siri 不能画图。"]);
+	assert.match(panel.section("绘图").querySelector(".foot").textContent, /当前服务商打开了联网搜索，这时不能画图/);
 	assert.equal(panel.barCount(), "1 项未保存");
 	assert.equal(panel.calls.length, calls, "点开关不发请求");
 	panel.toggle("联网搜索");
@@ -816,9 +816,9 @@ test("联网搜索：只有对话用 DeepSeek 时才有这张卡片；点开关�
 	assert.deepEqual(readSettings(), { WebSearch: "1" });
 	assert.equal(panel.isOn("联网搜索"), true);
 
-	panel.choose(panel.select("对话模型", "服务商"), "grok");
-	assert.ok(!panel.titles().includes("联网搜索"), "换成别家，这张卡片就没了");
-	assert.ok(!panel.section("绘图").querySelector(".foot").textContent.includes("联网搜索"), "别家服务商用不了联网搜索，不提它");
+	panel.choose(panel.select("对话模型", "服务商"), "relay");
+	assert.ok(!panel.titles().includes("联网搜索"), "换成中转，这张卡片就没了");
+	assert.ok(!panel.section("绘图").querySelector(".foot").textContent.includes("联网搜索"), "中转不带内置联网搜索，不提它");
 });
 
 // ---------- 设置页 ----------
@@ -914,13 +914,13 @@ test("换页：草稿不会丢，标题和高亮的标签跟着变；只画当�
 	panel.type(panel.input("通用", "最多等待（秒）"), "90");
 	assert.equal(panel.page(), "设置");
 	assert.equal(panel.app.querySelector("h1").textContent, "设置");
-	assert.deepEqual(panel.titles(), ["通用", "维护", "关于"]);
-	assert.equal(panel.app.findAll(element => element.tagName === "SECTION").length, 3);
+	assert.deepEqual(panel.titles(), ["快捷入口", "通用", "维护", "关于"]);
+	assert.equal(panel.app.findAll(element => element.tagName === "SECTION").length, 4);
 
 	panel.go("模型");
 	assert.equal(panel.page(), "模型");
 	assert.equal(panel.app.querySelector("h1").textContent, "模型");
-	assert.deepEqual(panel.titles(), ["对话模型", "测试连接", "绘图"]);
+	assert.deepEqual(panel.titles(), ["对话模型", "联网搜索", "测试连接", "绘图", "按场景分模型", "失败自动兜底"]);
 	assert.equal(panel.barCount(), "1 项未保存", "草稿还在");
 	assert.equal(panel.tabNames().length, 5);
 

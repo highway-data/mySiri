@@ -166,11 +166,14 @@ function resolveBuiltin(name, text) {
 	const model = text(`${preset.arg}Model`) || preset.model;
 	const key = text(`${preset.arg}Key`).replace(/^Bearer\s+/i, "");
 	const failed = error => ({ ok: false, error, provider: name, label: preset.label, model });
-	const body = preset.body?.(model, name === "openai" ? text("OpenAIReasoningEffort") : undefined) ?? {};
-	const serverTools = text("WebSearch") === "1" ? (preset.serverTools?.(model) ?? []) : [];
+	const webSearch = text("WebSearch") === "1";
+	const serverTools = webSearch ? (preset.serverTools?.(model) ?? []) : [];
+	const hasSearch = serverTools.length > 0;
+	const effort = text("ReasoningEffort") || (name === "openai" ? text("OpenAIReasoningEffort") : "");
+	const body = preset.body?.(model, effort, hasSearch) ?? {};
 
 	let baseURL = preset.baseURL;
-	let format = preset.formatFor ? preset.formatFor(model) : preset.format;
+	let format = preset.formatFor ? preset.formatFor(model, hasSearch) : preset.format;
 	if (name === "relay") {
 		baseURL = normalizeRelayURL(text("RelayURL"));
 		if (!baseURL) return failed("中转地址（RelayURL）没填，或不是以 http:// 或 https:// 开头。");
@@ -194,7 +197,7 @@ function resolveBuiltin(name, text) {
 		maxTokensField: preset.maxTokensField,
 		thirdParty: preset.thirdParty === true,
 		...(Object.keys(body).length > 0 && { body }),
-		...(serverTools.length > 0 && { serverTools }),
+		...(hasSearch && { serverTools, searchBlocksImage: preset.searchBlocksImage === true }),
 	};
 }
 
@@ -202,7 +205,7 @@ function resolveBuiltin(name, text) {
  * 把参数整理成一份可直接用的配置。
  * @param {Record<string, string>} args parseArgument 的结果（再加上设置面板里保存的）
  * @returns {object} 成功时 { ok: true, provider, label, format, baseURL, key, model, vision, site, maxTokensField, thirdParty, maxTokens, timeout, policy, system, composePrompt, visionPrompt, image, accountText }，
- *   自定义服务商还可能有 apiVersion（Azure）、userAgent、headers、body；内置服务商打开联网搜索后还有 serverTools（这时 image 是 null）；
+ *   自定义服务商还可能有 apiVersion（Azure）、userAgent、headers、body；内置服务商打开联网搜索后还有 serverTools；
  *   失败时 { ok: false, error, provider?, label?, model? }（面板和 Siri 里直接显示 error）
  */
 export function resolveConfig(args) {
@@ -214,8 +217,8 @@ export function resolveConfig(args) {
 	const base = customId ? resolveCustom(args, customId) : resolveBuiltin(name, text);
 	if (!base.ok) return base;
 
-	// DeepSeek 文档里联网工具不能和别的工具一起用，所以联网搜索打开时不画图
-	const image = base.serverTools ? null : resolveImage(args);
+	// DeepSeek 与 Gemini 原生联网不能与客户端画图工具混用；OpenAI / Grok Responses 与 Claude 允许共存
+	const image = base.searchBlocksImage ? null : resolveImage(args);
 	const maxTokens = Number.parseInt(text("MaxTokens"), 10);
 	return {
 		...base,
@@ -228,6 +231,55 @@ export function resolveConfig(args) {
 		image,
 		accountText: text("AccountText") || DEFAULT_ACCOUNT_TEXT,
 	};
+}
+
+/**
+ * 覆盖指定服务商的模型名构造一份临时参数（用于按场景分模型与失败兜底）。
+ * @param {Record<string, string>} args 原参数
+ * @param {string} providerName 已规范化的服务商名（内置或 custom:<id>）
+ * @param {string} modelOverride 指定模型名（为空时用该服务商原本的模型名）
+ * @returns {Record<string, string>} 覆写后的参数
+ */
+function withProviderOverride(args, providerName, modelOverride) {
+	const next = { ...args, Provider: providerName };
+	if (!modelOverride) return next;
+	const customId = parseProviderId(providerName);
+	if (customId) next[`Custom_${customId}_Model`] = modelOverride;
+	else if (PROVIDERS[providerName]) next[`${PROVIDERS[providerName].arg}Model`] = modelOverride;
+	return next;
+}
+
+/**
+ * 按功能场景解析配置（视觉智能 / 写作工具可单独指定服务商或模型；留空则沿用主对话配置）。
+ * @param {Record<string, string>} args 当前生效参数
+ * @param {"chat"|"compose"|"vision"} feature 请求场景
+ * @returns {ReturnType<typeof resolveConfig>} 对应场景的配置
+ */
+export function resolveFeatureConfig(args, feature) {
+	if (feature !== "vision" && feature !== "compose") return resolveConfig(args);
+	const prefix = feature === "vision" ? "Vision" : "Compose";
+	const rawProvider = (args[`${prefix}Provider`] ?? "").trim();
+	const rawModel = (args[`${prefix}Model`] ?? "").trim();
+	if (!rawProvider && !rawModel) return resolveConfig(args);
+	const target = resolveProviderName(rawProvider || args.Provider || DEFAULT_PROVIDER);
+	if (!target) return { ok: false, error: `${prefix}Provider 填得不对（${rawProvider}）。` };
+	return resolveConfig(withProviderOverride(args, target, rawModel));
+}
+
+/**
+ * 解析失败自动兜底配置。
+ * @param {Record<string, string>} args 当前生效参数
+ * @returns {null|{ok:true,kind:"qianwen",label:string}|ReturnType<typeof resolveConfig>} null 表示未启用兜底
+ */
+export function resolveFallbackConfig(args) {
+	const raw = (args.FallbackProvider ?? "").trim();
+	if (!raw) return null;
+	if (/^(?:qianwen|\u5343\u95ee)$/i.test(raw)) return { ok: true, kind: "qianwen", label: "千问" };
+	const target = resolveProviderName(raw);
+	if (!target) return { ok: false, error: `FallbackProvider 填得不对（${raw}）。` };
+	// 兜底追求快与稳：关掉联网搜索与高思考，避免二次超时
+	const base = withProviderOverride({ ...args, WebSearch: "0", ReasoningEffort: "low" }, target, (args.FallbackModel ?? "").trim());
+	return resolveConfig(base);
 }
 
 /**

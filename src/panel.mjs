@@ -130,4 +130,7 @@ export const describeEntry = entry => ({
 	label: entry.label ?? "",
 	model: entry.model ?? "",
 	error: entry.error ?? "",
+	...(entry.usage && { usage: entry.usage }),
+	...(entry.fallback && { fallback: true }),
+	...(entry.directive && { directive: entry.directive }),
 });

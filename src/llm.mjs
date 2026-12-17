@@ -3,7 +3,7 @@ import { fetch, wait } from "./deps.mjs";
 import { headerOf } from "./headers.mjs";
 import { log } from "./log.mjs";
 import { describeNow } from "./now.mjs";
-import { DEFAULT_AZURE_VERSION } from "./urls.mjs";
+import { DEFAULT_AZURE_VERSION, GEMINI_ROOT } from "./urls.mjs";
 
 export const ANTHROPIC_VERSION = "2023-06-01";
 /** Claude 必须带 max_tokens；用户没填时用这个值。Sonnet 5.5 默认会先思考，思考也占这份额度，太小会把回答挤没 */
@@ -197,21 +197,40 @@ export function buildRequest(cfg, system, messages, { maxTokens = cfg.maxTokens,
 	const headers = requestHeaders(cfg, { "Content-Type": "application/json" });
 	const finish = (url, body) => ({ url, headers, body: JSON.stringify({ ...body, ...cfg.body }) });
 	if (cfg.format === "anthropic") {
+		const extraBody = cfg.body ?? {};
+		const budget = extraBody.thinking?.type === "enabled" ? Number(extraBody.thinking.budget_tokens) || 0 : 0;
+		const baseMax = maxTokens || ANTHROPIC_DEFAULT_MAX_TOKENS;
 		const body = {
 			model: cfg.model,
-			max_tokens: maxTokens || ANTHROPIC_DEFAULT_MAX_TOKENS,
+			max_tokens: budget > 0 ? Math.max(baseMax, budget + 2048) : baseMax,
 			system,
 			messages: messages.map(m => ({ role: m.role, content: m.parts.map(anthropicBlock) })),
 		};
 		setTools(body, tools, serverTools, t => ({ name: t.name, description: t.description, input_schema: t.parameters }));
 		return finish(endpoint(cfg.baseURL, "/messages"), body);
 	}
+	if (cfg.format === "gemini") {
+		const geminiHeaders = mergeHeaders({ "Content-Type": "application/json", Accept: "application/json", "User-Agent": cfg.userAgent || USER_AGENT, ...(cfg.key && { "x-goog-api-key": cfg.key }) }, cfg.headers);
+		const body = {
+			systemInstruction: { parts: [{ text: system }] },
+			contents: messages.map(m => ({
+				role: m.role === "assistant" ? "model" : "user",
+				parts: m.parts.map(part => (part.type === "text" ? { text: part.text } : { inlineData: { mimeType: part.mime, data: part.data } })),
+			})),
+			...(maxTokens && { generationConfig: { maxOutputTokens: maxTokens } }),
+			...(serverTools?.length && { tools: serverTools }),
+		};
+		const url = `${GEMINI_ROOT}/models/${encodeURIComponent(cfg.model.replace(/^models\//, ""))}:generateContent`;
+		return { url, headers: geminiHeaders, body: JSON.stringify({ ...body, ...cfg.body }) };
+	}
 	if (cfg.format === "responses") {
 		// store: false —— 不让服务商替你保存这次对话
 		const body = { model: cfg.model, stream: false, store: false, instructions: system, input: messages.map(m => ({ role: m.role, content: m.parts.map(part => responsesPart(m.role, part)) })) };
 		if (maxTokens) body.max_output_tokens = maxTokens;
 		setTools(body, tools, serverTools, t => ({ type: "function", name: t.name, description: t.description, parameters: t.parameters }));
-		return finish(endpoint(cfg.baseURL, "/responses"), body);
+		const merged = { ...body, ...cfg.body };
+		if (merged.reasoning && !merged.reasoning.effort) delete merged.reasoning;
+		return { url: endpoint(cfg.baseURL, "/responses"), headers, body: JSON.stringify(merged) };
 	}
 	const body = {
 		model: cfg.model,
@@ -323,17 +342,58 @@ export function extractAnnotations(json, out = [], seen = new Set()) {
 	if (json?.type === "response.completed") collectOutput(json.response?.output);
 	if (Array.isArray(json?.content)) for (const block of json.content) collect(block?.citations);
 	if (json?.type === "content_block_delta" && json.delta?.type === "citations_delta") push(json.delta.citation);
+	if (Array.isArray(json?.candidates)) {
+		for (const chunk of json.candidates[0]?.groundingMetadata?.groundingChunks ?? []) {
+			if (chunk?.web?.uri) push({ url: chunk.web.uri, title: chunk.web.title ?? "" });
+		}
+	}
 	collect(json?.citations);
 	return out;
 }
 
 /**
- * 从一个 JSON 对象里取出回答和工具调用（OpenAI / OpenAI Responses / Anthropic 三种格式，含流式分片）。
+ * 从响应里提取归一化的 Token 用量（输入 / 输出 / 思考 / 总计），兼容 OpenAI Chat、OpenAI Responses、Anthropic、Gemini。
+ * @param {object} json 解析后的响应
+ * @returns {{input:number,output:number,reasoning:number,total:number}|undefined} 全部为 0 或缺失时返回 undefined
+ */
+export function extractUsage(json) {
+	const u = json?.usage ?? json?.response?.usage;
+	const g = json?.usageMetadata;
+	const num = value => (typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
+	let input = 0;
+	let output = 0;
+	let reasoning = 0;
+	let total = 0;
+	if (u && typeof u === "object") {
+		input = num(u.input_tokens ?? u.prompt_tokens);
+		output = num(u.output_tokens ?? u.completion_tokens);
+		reasoning = num(u.output_tokens_details?.reasoning_tokens ?? u.completion_tokens_details?.reasoning_tokens ?? u.reasoning_tokens);
+		total = num(u.total_tokens) || input + output;
+	} else if (g && typeof g === "object") {
+		input = num(g.promptTokenCount);
+		output = num(g.candidatesTokenCount);
+		reasoning = num(g.thoughtsTokenCount);
+		total = num(g.totalTokenCount) || input + output + reasoning;
+	}
+	return total > 0 ? { input, output, reasoning, total } : undefined;
+}
+
+/**
+ * 从一个 JSON 对象里取出回答和工具调用（OpenAI / OpenAI Responses / Anthropic / Gemini 原生四种格式，含流式分片）。
  * @param {object} json 解析后的响应
  * @returns {{text:string,toolCalls:{name:string,arguments:object}[]}} 回答文本与工具调用
  */
 function extractAnswer(json) {
 	if (json.type === "error" || json.error) throw new UpstreamError(`上游报错：${errorMessage(JSON.stringify(json))}`);
+	// Gemini 原生 :generateContent 响应（Google Search 联网模式使用）
+	if (Array.isArray(json.candidates)) {
+		const parts = json.candidates[0]?.content?.parts ?? [];
+		const text = parts
+			.filter(part => !part.thought && typeof part.text === "string")
+			.map(part => part.text)
+			.join("");
+		return { text, toolCalls: [] };
+	}
 	// OpenAI Responses：整段返回的是 output 数组；流式分片的事件名都以 response. 开头，只有 output_text.delta 里有文字
 	if (json.type === "response.output_text.delta") return { text: String(json.delta ?? ""), toolCalls: [] };
 	if (json.type === "response.failed") throw new UpstreamError(`上游报错：${errorMessage(JSON.stringify(json.response?.error ?? json))}`);
@@ -368,7 +428,8 @@ function extractAnswer(json) {
 function extractReply(json) {
 	const reply = extractAnswer(json);
 	const annotations = extractAnnotations(json);
-	return annotations.length > 0 ? { ...reply, annotations } : reply;
+	const usage = extractUsage(json);
+	return { ...reply, ...(annotations.length > 0 && { annotations }), ...(usage && { usage }) };
 }
 
 /**
@@ -396,6 +457,7 @@ function parseReplyBody(body, status, contentType) {
 	if (/^\s*(data|event):/.test(body)) {
 		const annotations = [];
 		const seen = new Set();
+		let usage;
 		const text = body
 			.split(/\r?\n\r?\n/)
 			.flatMap(block => block.split(/\r?\n/).filter(line => line.startsWith("data:")))
@@ -404,10 +466,11 @@ function parseReplyBody(body, status, contentType) {
 			.map(data => {
 				const chunk = JSON.parse(data);
 				extractAnnotations(chunk, annotations, seen);
+				usage = extractUsage(chunk) ?? usage;
 				return extractAnswer(chunk).text;
 			})
 			.join("");
-		return { text, toolCalls: [], ...(annotations.length > 0 && { annotations }) };
+		return { text, toolCalls: [], ...(annotations.length > 0 && { annotations }), ...(usage && { usage }) };
 	}
 	let json;
 	try {

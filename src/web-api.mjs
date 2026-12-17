@@ -3,15 +3,15 @@ import { ARGUMENTS } from "./arguments.mjs";
 import { cachedBalance, getBalance, supportsBalance } from "./balance.mjs";
 import { bytesToBase64 } from "./bytes.mjs";
 import { DEFAULT_COMPOSE_PROMPT } from "./compose.mjs";
-import { TIMEOUT, defaultSystemPrompt, maskKey, resolveConfig, resolveImageConfig } from "./config.mjs";
-import { USER_AGENT } from "./constants.mjs";
+import { TIMEOUT, defaultSystemPrompt, maskKey, resolveConfig, resolveFallbackConfig, resolveFeatureConfig, resolveImageConfig } from "./config.mjs";
+import { ENTRY_PATH, OAUTH_HOST, USER_AGENT } from "./constants.mjs";
 import { CUSTOM_FIELDS, FORMATS, MAX_CUSTOM, TEMPLATES, customName, parseCustomName, parseIds, parseProviderId } from "./custom.mjs";
 import { describeFeatures } from "./features.mjs";
 import { generateImage, inspectImage } from "./image.mjs";
 import { failureText } from "./llm.mjs";
 import { isChatModel, listModels } from "./models.mjs";
 import { describeEntry, describeTest } from "./panel.mjs";
-import { DEFAULT_OPENAI_REASONING_EFFORT, DEFAULT_PROVIDER, OPENAI_REASONING_EFFORTS, PROVIDERS, resolveProviderName } from "./providers.mjs";
+import { DEFAULT_OPENAI_REASONING_EFFORT, DEFAULT_PROVIDER, PROVIDER_REASONING, PROVIDERS, REASONING_EFFORTS, resolveProviderName } from "./providers.mjs";
 import { clearSettings, loadArgs, readSettings, saveSettings } from "./settings.mjs";
 import { isSettingName, normalizeValues } from "./settings-rules.mjs";
 import { readState, recordTest, resetStats } from "./state.mjs";
@@ -55,10 +55,20 @@ const SECRET_NAMES = new Set(Object.values(PROVIDERS).map(({ arg }) => `${arg}Ke
 
 /**
  * 给前端用的服务商清单。
- * @returns {{id:string,label:string,arg:string,model:string,relay:boolean,balance:boolean,image:{model:string}|null}[]} 服务商
+ * @returns {{id:string,label:string,arg:string,model:string,relay:boolean,balance:boolean,image:{model:string}|null,search:{blocksImage:boolean,note:string}|null,reasoning:{default:string,options:string[]}|null}[]} 服务商
  */
 const describeProviders = () =>
-	Object.entries(PROVIDERS).map(([id, { label, arg, model, image }]) => ({ id, label, arg, model, relay: id === "relay", balance: supportsBalance({ provider: id }), image: image ? { model: image.model } : null }));
+	Object.entries(PROVIDERS).map(([id, { label, arg, model, image, serverTools, searchBlocksImage, searchNote }]) => ({
+		id,
+		label,
+		arg,
+		model,
+		relay: id === "relay",
+		balance: supportsBalance({ provider: id }),
+		image: image ? { model: image.model } : null,
+		search: serverTools ? { blocksImage: searchBlocksImage === true, note: searchNote ?? "" } : null,
+		reasoning: PROVIDER_REASONING[id] ?? null,
+	}));
 
 /**
  * 把配置的结果整理成给前端看的一小段（不含密钥）。
@@ -99,13 +109,18 @@ export function buildView() {
 	// 别名和大小写规范成面板里下拉选项的写法
 	values.Provider = resolveProviderName(args.Provider || DEFAULT_PROVIDER) ?? values.Provider;
 	values.ImageProvider = resolveProviderName(args.ImageProvider ?? "") ?? values.ImageProvider;
+	values.VisionProvider = resolveProviderName(args.VisionProvider ?? "") ?? values.VisionProvider;
+	values.ComposeProvider = resolveProviderName(args.ComposeProvider ?? "") ?? values.ComposeProvider;
+	const fbRaw = (args.FallbackProvider ?? "").trim();
+	values.FallbackProvider = /^(?:qianwen|\u5343\u95ee)$/i.test(fbRaw) ? "qianwen" : (resolveProviderName(fbRaw) ?? values.FallbackProvider);
 	const format = String(values.RelayFormat ?? "").toLowerCase();
 	values.RelayFormat = format === "claude" ? "anthropic" : format || "openai";
-	const effort = String(values.OpenAIReasoningEffort ?? "").toLowerCase();
-	values.OpenAIReasoningEffort = OPENAI_REASONING_EFFORTS.includes(effort) ? effort : DEFAULT_OPENAI_REASONING_EFFORT;
-	// 开关统一成 1 / 0（接管项没填、填空都是打开；联网搜索只有填 1 才是打开）
+	const effort = String(args.ReasoningEffort || args.OpenAIReasoningEffort || "").toLowerCase();
+	values.ReasoningEffort = REASONING_EFFORTS.includes(effort) ? effort : (PROVIDER_REASONING[values.Provider]?.default ?? DEFAULT_OPENAI_REASONING_EFFORT);
+	// 开关统一成 1 / 0（接管项与口令没填、填空都是打开；联网搜索只有填 1 才是打开）
 	for (const item of features) values[item.arg] = item.enabled ? "1" : "0";
 	values.WebSearch = args.WebSearch === "1" ? "1" : "0";
+	values.EnableDirectives = args.EnableDirectives === "0" ? "0" : "1";
 	// 自定义服务商：编号清单和每一份的设置；密钥和上面一样，只给「有没有填」和遮住的样子
 	const customIds = parseIds(args.CustomIds);
 	values.CustomIds = customIds.join(",");
@@ -124,6 +139,11 @@ export function buildView() {
 	const records = Array.isArray(state.history) ? state.history : [];
 	const finished = records.filter(entry => entry.ok === true && typeof entry.ms === "number");
 	const total = (state.ok ?? 0) + (state.fail ?? 0);
+	const nowDate = new Date();
+	const todayKey = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, "0")}-${String(nowDate.getDate()).padStart(2, "0")}`;
+	const emptyUsage = { input: 0, output: 0, reasoning: 0, total: 0 };
+	const todayUsage = state.today?.day === todayKey ? { input: state.today.input ?? 0, output: state.today.output ?? 0, reasoning: state.today.reasoning ?? 0, total: state.today.total ?? 0 } : emptyUsage;
+	const totalUsage = state.usage ? { input: state.usage.input ?? 0, output: state.usage.output ?? 0, reasoning: state.usage.reasoning ?? 0, total: state.usage.total ?? 0 } : emptyUsage;
 	const stats = {
 		ok: state.ok ?? 0,
 		fail: state.fail ?? 0,
@@ -131,6 +151,8 @@ export function buildView() {
 		total,
 		rate: total ? Math.round(((state.ok ?? 0) / total) * 100) : null,
 		average: finished.length ? `${(finished.reduce((sum, entry) => sum + entry.ms, 0) / finished.length / 1000).toFixed(1)} 秒` : "",
+		today: todayUsage,
+		usage: totalUsage,
 	};
 	return {
 		ok: true,
@@ -141,7 +163,7 @@ export function buildView() {
 		providers: describeProviders(),
 		builtin: { plain: defaultSystemPrompt(false), draw: defaultSystemPrompt(true), compose: DEFAULT_COMPOSE_PROMPT, vision: DEFAULT_VISION_PROMPT },
 		limits: { timeout: TIMEOUT, custom: MAX_CUSTOM },
-		defaults: { userAgent: USER_AGENT },
+		defaults: { userAgent: USER_AGENT, entryUrl: `https://${OAUTH_HOST}${ENTRY_PATH}` },
 		formats: FORMATS,
 		customFields: CUSTOM_FIELDS,
 		templates: TEMPLATES,
@@ -214,6 +236,14 @@ function withPlaceholderModels(args) {
 	const image = resolveProviderName(args.ImageProvider ?? "");
 	const imageDefault = image && !parseProviderId(image) ? PROVIDERS[image].image?.model : "";
 	if (image && !imageDefault && !args.ImageModel) patch.ImageModel = "-";
+	for (const prefix of ["Vision", "Compose", "Fallback"]) {
+		const raw = args[`${prefix}Provider`] ?? "";
+		if (!raw || /^(?:qianwen|\u5343\u95ee)$/i.test(raw)) continue;
+		const name = resolveProviderName(raw);
+		const cid = name && parseProviderId(name);
+		if (cid && !args[customName(cid, "Model")] && !args[`${prefix}Model`]) patch[`${prefix}Model`] = "-";
+		else if (name && !cid && !PROVIDERS[name]?.model && !args[`${prefix}Model`]) patch[`${prefix}Model`] = "-";
+	}
 	return { ...args, ...patch };
 }
 
@@ -260,6 +290,14 @@ async function models({ values, target }) {
 		if (!image.ok) return { ok: false, error: plain(image.error) };
 		// 画图接口是 OpenAI 风格的，列模型也用 OpenAI 的写法
 		source = { ...image, format: "openai", ...(args.Policy && { policy: args.Policy }) };
+	} else if (target === "vision" || target === "compose") {
+		source = resolveFeatureConfig(args, target);
+		if (!source.ok) return { ok: false, error: plain(source.error) };
+	} else if (target === "fallback") {
+		const fb = resolveFallbackConfig(args);
+		if (!fb || fb.kind === "qianwen") return { ok: false, error: "当前兜底不是自定义/第三方模型服务商。" };
+		if (!fb.ok) return { ok: false, error: plain(fb.error) };
+		source = fb;
 	} else {
 		source = resolveConfig(args);
 		if (!source.ok) return { ok: false, error: plain(source.error) };

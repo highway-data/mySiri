@@ -1,5 +1,5 @@
 import { DEFAULT_ACCOUNT_TEXT } from "./config.mjs";
-import { DEFAULT_OPENAI_REASONING_EFFORT, DEFAULT_PROVIDER, OPENAI_REASONING_EFFORTS, PROVIDERS } from "./providers.mjs";
+import { DEFAULT_OPENAI_REASONING_EFFORT, DEFAULT_PROVIDER, PROVIDERS, REASONING_EFFORTS } from "./providers.mjs";
 
 /**
  * 官方服务商的「密钥 + 模型名」两个参数。
@@ -29,28 +29,34 @@ export const ARGUMENTS = [
 		options: Object.keys(PROVIDERS),
 		desc: ["[对话] 现在用哪一家", "    ├ grok: Grok（xAI）", "    ├ claude: Claude（Anthropic）", "    ├ openai: ChatGPT（OpenAI）", "    ├ gemini: Gemini（Google）", "    ├ deepseek: DeepSeek", "    └ relay: 普通中转（OpenAI 兼容）", "想换一家，只改这一项。"],
 	},
-	...["grok", "claude", "openai"].flatMap(official),
+	...["grok", "claude", "openai", "gemini", "deepseek"].flatMap(official),
 	{
-		name: "OpenAIReasoningEffort",
+		name: "ReasoningEffort",
 		value: DEFAULT_OPENAI_REASONING_EFFORT,
-		options: OPENAI_REASONING_EFFORTS,
+		options: REASONING_EFFORTS,
 		desc: [
-			"[ChatGPT] 思考等级",
+			"[推理] 思考等级",
+			"    ├ off: 关闭思考（部分模型支持）",
 			"    ├ low: 低（Siri 推荐，响应快）",
 			"    ├ medium: 中（均衡）",
 			"    ├ high: 高（深度推理，建议调大 Timeout）",
-			"    ├ xhigh: 极高",
-			"    ├ max: 最高",
+			"    ├ xhigh: 极高（GPT-6.3 Astra / Gemini 4）",
+			"    ├ max: 最高（GPT-6.3 Astra）",
 			"    └ auto: 默认（不传，由模型自行决定）",
-			"针对 gpt-6.3-astra 等 OpenAI 推理模型生效。",
+			"针对 ChatGPT / Grok / Claude / Gemini / DeepSeek 生效。",
 		],
 	},
-	...["gemini", "deepseek"].flatMap(official),
 	{ name: "RelayURL", value: "", desc: ["[中转] 地址", "写到 /v1 为止，例如 https://example.com/v1。", "只写域名时会自动补上 /v1。"] },
 	{ name: "RelayKey", value: "", desc: ["[中转] 密钥", "自己搭的中转不需要密钥时可以留空。"] },
 	{ name: "RelayModel", value: "", desc: ["[中转] 模型名称", "按中转给的名称填写，必填。"] },
 	{ name: "RelayFormat", value: "openai", options: ["openai", "anthropic"], desc: ["[中转] 接口格式", "    ├ openai: OpenAI 格式（绝大多数中转）", "    └ anthropic: Claude 格式", "不确定就保持 openai。"] },
-	{ name: "WebSearch", value: "0", options: ON_OFF, desc: ["[联网] DeepSeek 联网搜索", "    ├ 1: 先上网搜索再回答，附来源卡片，这时不能画图", "    └ 0: 不联网（默认）", "只有 DeepSeek 的 deepseek-flash 支持。"] },
+	{ name: "WebSearch", value: "0", options: ON_OFF, desc: ["[联网] 联网搜索", "    ├ 1: 先上网搜索再回答，附来源卡片", "    └ 0: 不联网（默认）", "支持 ChatGPT / Grok / Claude / Gemini / DeepSeek。"] },
+	{ name: "VisionProvider", value: "", desc: ["[分场景] 视觉智能服务商", "留空跟随对话服务商。"] },
+	{ name: "VisionModel", value: "", desc: ["[分场景] 视觉智能模型", "留空跟随该服务商的模型设置。"] },
+	{ name: "ComposeProvider", value: "", desc: ["[分场景] 写作工具服务商", "留空跟随对话服务商。"] },
+	{ name: "ComposeModel", value: "", desc: ["[分场景] 写作工具模型", "留空跟随该服务商的模型设置。"] },
+	{ name: "FallbackProvider", value: "", desc: ["[兜底] 失败备用服务商", "留空不启用；填 qianwen 失败时退回千问，或填其他服务商名。"] },
+	{ name: "FallbackModel", value: "", desc: ["[兜底] 失败备用模型", "留空用备用服务商的默认模型。"] },
 	{
 		name: "ImageProvider",
 		value: "",
@@ -72,5 +78,6 @@ export const ARGUMENTS = [
 	{ name: "EnableCompose", value: "1", options: ON_OFF, desc: ["[接管] 写作工具里的「撰写」", "    ├ 1: 用你的模型来写（默认）", "    └ 0: 原样交给千问"] },
 	{ name: "EnableVision", value: "1", options: ON_OFF, desc: ["[接管] 视觉智能（相机识图）", "    ├ 1: 用你的模型识图（默认），模型必须能识图", "    └ 0: 原样交给千问"] },
 	{ name: "EnableAccount", value: "1", options: ON_OFF, desc: ["[接管] 设置页里的账号名", "    ├ 1: 显示「模型名 · 余额」（默认）", "    └ 0: 显示千问原来的账号"] },
+	{ name: "EnableDirectives", value: "1", options: ON_OFF, desc: ["[接管] 语音口令快捷调度", "    ├ 1: 识别开头口令临时切思考/联网/模型/千问（默认）", "    └ 0: 关闭口令识别"] },
 	{ name: "LogLevel", value: "WARN", options: ["OFF", "ERROR", "WARN", "INFO", "DEBUG", "ALL"], desc: ["[调试] 日志等级", "    ├ OFF: 关闭", "    ├ ERROR: 只记录错误", "    ├ WARN: 警告及以上（默认）", "    ├ INFO: 信息及以上", "    ├ DEBUG: 调试", "    └ ALL: 全部"] },
 ];

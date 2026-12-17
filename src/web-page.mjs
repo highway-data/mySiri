@@ -70,14 +70,14 @@ ${script}
 /** 应用标志（跟随系统深浅色切换浅色 / 深色手绘图标），用来给简单页面做个标志 */
 const LOGO = `<picture class="logo"><source media="(prefers-color-scheme: dark)" srcset="${FAVICON_DARK}"><img src="${FAVICON_LIGHT}" alt=""></picture>`;
 
-/** 一个只有标志、大标题和一段话的简单页面 */
-const simplePage = ({ nonce, heading, lines }) =>
+/** 一个只有标志、大标题、一段话和可选操作按钮的简单页面 */
+const simplePage = ({ nonce, heading, lines, action }) =>
 	shell({
 		nonce,
 		body: `<main class="notice">
 ${LOGO}
 <h1>${escapeHtml(heading)}</h1>
-<p>${escapeHtml(lines.join("\n"))}</p>
+<p>${escapeHtml(lines.join("\n"))}</p>${action ? `\n<p><a class="btn primary" href="${escapeHtml(action.href)}">${escapeHtml(action.label)}</a></p>` : ""}
 </main>`,
 	});
 
@@ -100,4 +100,4 @@ export function renderPanelPage({ token, nonce }) {
  * @param {{heading:string,lines:string[],nonce:string}} options heading 是大标题；lines 是正文，每项一行
  * @returns {string} 网页
  */
-export const renderNoticePage = ({ heading, lines, nonce }) => simplePage({ nonce, heading, lines });
+export const renderNoticePage = ({ heading, lines, nonce, action }) => simplePage({ nonce, heading, lines, action });

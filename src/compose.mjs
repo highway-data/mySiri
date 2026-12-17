@@ -27,12 +27,22 @@ const FORMAT = [
 	"除了正文、@@@ 和这 3 行建议，不要写别的内容。",
 ].join("\n");
 
+/** 写作工具各子模式对应的附加要求（默认 compose 不额外加句，保持兼容） */
+const SUBMODE_HINTS = {
+	proofread: "本次任务是「校对」：只修正错别字、语法、标点与语病，尽量保留原意与表达风格。",
+	rewrite: "本次任务是「改写」：在保留核心意思的前提下，让表达更自然、流畅、得体。",
+	summary: "本次任务是「摘要」：提炼核心要点与结论，精简冗余内容。",
+	key_points: "本次任务是「要点」：用简洁的短横线条目列出关键信息，每条一句话。",
+	table: "本次任务是「表格」：把信息整理成结构清晰、对齐易读的对照条目或表格。",
+};
+
 /**
- * 创作请求用的系统提示词：提示词 + 输出格式的要求。
+ * 创作请求用的系统提示词：提示词 + 子模式要求（如有） + 输出格式的要求。
  * @param {string} persona 提示词（内置的或自己写的）
+ * @param {string} [kind] 写作工具子模式（compose / proofread / rewrite / summary / key_points / table）
  * @returns {string} 交给模型的系统提示词
  */
-export const composeSystem = persona => `${persona}\n\n${FORMAT}`;
+export const composeSystem = (persona, kind = "compose") => [persona, SUBMODE_HINTS[kind], FORMAT].filter(Boolean).join("\n\n");
 
 /** 模型没给出建议（或给得不够三条）时补上的建议 */
 export const DEFAULT_REFINEMENTS = ["改成更简短的版本", "换成更正式的语气", "换成更口语化的语气"];

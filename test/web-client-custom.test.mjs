@@ -262,7 +262,7 @@ test("删除：先确认，点取消什么都不变；新建还没保存的删�
 	await panel.settle();
 	assert.equal(panel.barShown(), false, "新建的没保存过，删掉就什么都没留下");
 	assert.equal(panel.value(CARD, "服务商"), "Grok");
-	assert.deepEqual(panel.labels(CARD), ["服务商", "模型", "密钥"]);
+	assert.deepEqual(panel.labels(CARD), ["服务商", "模型", "思考等级", "密钥"]);
 });
 
 test("删除已经保存的：只改草稿，点「放弃」能恢复，点「保存」才真的删（设置和密钥都清掉，选用的服务商退回 Grok，指向它的绘图也取消）", async t => {
@@ -317,7 +317,7 @@ test("Provider 还指着一份已经删掉的自定义服务商：下拉框显�
 	assert.match(panel.section(CARD).querySelector(".foot").textContent, /这个服务商已经删除了，请重新选一家。/);
 
 	panel.choose(panel.select(CARD, "服务商"), "claude");
-	assert.deepEqual(panel.labels(CARD), ["服务商", "模型", "密钥"]);
+	assert.deepEqual(panel.labels(CARD), ["服务商", "模型", "思考等级", "密钥"]);
 	assert.equal(panel.barCount(), "1 项未保存");
 });
 

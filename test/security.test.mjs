@@ -222,9 +222,9 @@ test("ChatGPT 6.3 Astra：设置面板支持保存与校验 OpenAIReasoningEffor
 	surge.reset();
 	globalThis.$argument = "";
 	for (const level of ["low", "medium", "high", "xhigh", "max", "auto"]) {
-		const res = await handleApi("save", JSON.stringify({ set: { Provider: "openai", OpenAIModel: "gpt-6.3-astra", OpenAIReasoningEffort: level } }));
+		const res = await handleApi("save", JSON.stringify({ set: { Provider: "openai", OpenAIModel: "gpt-6.3-astra", ReasoningEffort: level } }));
 		assert.equal(res.ok, true);
-		assert.equal(res.values.OpenAIReasoningEffort, level);
+		assert.equal(res.values.ReasoningEffort, level);
 	}
-	await assert.rejects(handleApi("save", JSON.stringify({ set: { OpenAIReasoningEffort: "ultrafast" } })), error => error instanceof ApiError && /思考等级只能选/.test(error.message));
+	await assert.rejects(handleApi("save", JSON.stringify({ set: { ReasoningEffort: "ultrafast" } })), error => error instanceof ApiError && /思考等级只能选/.test(error.message));
 });

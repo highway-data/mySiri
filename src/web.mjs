@@ -75,7 +75,7 @@ function panel(request, token) {
 	}
 	if (!checkToken(token)) {
 		log.warn("面板链接已过期或令牌不对");
-		return html(403, nonce, renderNoticePage({ heading: "链接已过期", lines: EXPIRED, nonce }));
+		return html(403, nonce, renderNoticePage({ heading: "链接已过期", lines: EXPIRED, nonce, action: { href: ENTRY_PATH, label: "重新打开设置面板" } }));
 	}
 	return html(200, nonce, renderPanelPage({ token, nonce }), true);
 }
