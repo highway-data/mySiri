@@ -240,7 +240,7 @@ export function resolveConfig(args) {
  * @param {string} modelOverride 指定模型名（为空时用该服务商原本的模型名）
  * @returns {Record<string, string>} 覆写后的参数
  */
-function withProviderOverride(args, providerName, modelOverride) {
+export function withProviderOverride(args, providerName, modelOverride) {
 	const next = { ...args, Provider: providerName };
 	if (!modelOverride) return next;
 	const customId = parseProviderId(providerName);

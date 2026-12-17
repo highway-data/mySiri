@@ -35,8 +35,7 @@ export function saveSettings({ set = {}, remove = [] } = {}) {
 	const next = { ...readSettings(), ...set };
 	for (const name of remove) delete next[name];
 	pruneCustom(next);
-	if (Object.keys(next).length > 0) Storage.setItem(KEY, next);
-	else Storage.removeItem(KEY);
+	persist(next);
 	return next;
 }
 
@@ -60,6 +59,14 @@ function pruneCustom(settings) {
  */
 export function clearSettings({ keepCustom = false } = {}) {
 	const kept = keepCustom ? Object.entries(readSettings()).filter(([name]) => name === "CustomIds" || parseCustomName(name)) : [];
-	if (kept.length > 0) Storage.setItem(KEY, Object.fromEntries(kept));
-	else Storage.removeItem(KEY);
+	persist(Object.fromEntries(kept));
+}
+
+function persist(next) {
+	const keys = Object.keys(next);
+	const result = keys.length ? Storage.setItem(KEY, next) : Storage.removeItem(KEY);
+	const current = readSettings();
+	if (result === false || Object.keys(current).length !== keys.length || keys.some(k => current[k] !== next[k])) {
+		throw new Error("本地存储写入或回读失败，请检查剩余空间后重试。");
+	}
 }

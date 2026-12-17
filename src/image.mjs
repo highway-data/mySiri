@@ -2,7 +2,7 @@ import { secondsLeft } from "./budget.mjs";
 import { base64ToBytes, bytesToBase64, describeImage, randomHex } from "./bytes.mjs";
 import { IMAGE_HOST, IMAGE_PATH, USER_AGENT } from "./constants.mjs";
 import { headerOf } from "./headers.mjs";
-import { UpstreamError, endpoint, errorMessage, failureText, fetchWithRetry, mergeHeaders, notJsonError } from "./llm.mjs";
+import { UpstreamError, extractUsage, responseMeta, endpoint, errorMessage, failureText, fetchWithRetry, mergeHeaders, notJsonError } from "./llm.mjs";
 import { CHUNK_CHARS, MAX_CHUNKS, saveImage } from "./state.mjs";
 import { GEMINI_ROOT, isGeminiURL, validateImageDownloadURL } from "./urls.mjs";
 
@@ -130,7 +130,7 @@ async function downloadImage(url, { timeout, policy }) {
  * @returns {Promise<Uint8Array>} 图片字节
  * @throws {UpstreamError} 请求失败、返回里没有图片时
  */
-export async function generateImage(image, prompt, { timeout, policy }) {
+export async function generateImage(image, prompt, { timeout, policy, metadata }) {
 	const started = Date.now();
 	const request = buildImageRequest(image, prompt);
 	let response;
@@ -140,6 +140,10 @@ export async function generateImage(image, prompt, { timeout, policy }) {
 		throw new UpstreamError(`连不上画图服务：${failureText(error)}`);
 	}
 	const result = parseImageResponse(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
+	if (metadata) {
+		const json = JSON.parse(response.body);
+		Object.assign(metadata, responseMeta(json), { usage: extractUsage(json) });
+	}
 	// 下载只能用生成剩下的时间，两段加起来不能超过总时限
 	const left = Math.max(1, secondsLeft(started, timeout));
 	let bytes;

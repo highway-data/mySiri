@@ -10,8 +10,12 @@ function check(name, raw) {
 	return errors.length ? { error: errors[0].error } : { value: values[name] };
 }
 
-test("每个模块参数都有校验规则，每条规则也都对应一个模块参数；只有 CustomIds（自定义服务商的编号清单，没法写进模块参数）是面板独有的", () => {
-	assert.deepEqual([...SETTING_NAMES].sort(), [...ARGUMENTS.map(item => item.name), "CustomIds"].sort());
+test("面板校验规则完整覆盖模块参数、自定义清单、快捷模式与场景字段", () => {
+	const names = new Set([...ARGUMENTS.map(item => item.name), "CustomIds", "QuickMode", "TagStyle", "NativeUntil", "AutoScenes", "KeepPhotos", "KeepContext"]);
+	for (const id of ["Daily", "Search", "Deep", "Vision", "Compose", "Translate", "Summary", "Draw"]) {
+		for (const field of ["Provider", "Model", "Effort", "Search", "Timeout", "MaxTokens", "Prompt", "Failure"]) names.add(id + field);
+	}
+	assert.deepEqual([...SETTING_NAMES].sort(), [...names].sort());
 });
 
 test("Provider：别名和大小写规范成内置名称；不认识的报错；空值保留", () => {

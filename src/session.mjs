@@ -55,8 +55,9 @@ function save(entries) {
  * @param {number} [now] 现在的时间（毫秒），供测试注入
  * @returns {{role:string,parts:object[]}[]} 前文；没存过或已过期时是空数组
  */
-export function recallConversation(id, now = Date.now()) {
+export function recallConversation(id, now = Date.now(), provider) {
 	const entry = readSessions()[id];
+	if (provider && entry?.provider !== provider) return [];
 	return Array.isArray(entry?.messages) && now - entry.t < KEEP_MS ? entry.messages : [];
 }
 
@@ -69,11 +70,11 @@ export function recallConversation(id, now = Date.now()) {
  * @param {number} [now] 现在的时间（毫秒），供测试注入
  * @returns {boolean} 是否存成功
  */
-export function rememberConversation(id, messages, now = Date.now()) {
+export function rememberConversation(id, messages, now = Date.now(), provider) {
 	try {
 		const kept = fit(messages);
 		const others = Object.entries(readSessions()).filter(([key, entry]) => key !== id && now - entry?.t < KEEP_MS && Array.isArray(entry.messages));
-		if (kept.length) others.push([id, { t: now, messages: kept }]);
+		if (kept.length) others.push([id, { t: now, messages: kept, provider }]);
 		const entries = others.slice(-KEEP_SESSIONS);
 		try {
 			save(thinPhotos(entries, KEEP_PHOTO_CHARS));
@@ -86,4 +87,17 @@ export function rememberConversation(id, messages, now = Date.now()) {
 		log.warn(`没能存下这段对话，追问时模型会看不到前文：${error?.message ?? error}`);
 		return false;
 	}
+}
+
+// 清理与请求完成之间可能发生交错。清理时更新代号，避免较早启动的请求重新写回。
+const REVISION = storageKey("SiriLLMContextRevision");
+export const contextRevision = () => Storage.getItem(REVISION, 0);
+export function clearContext(photosOnly = false) {
+	const revision = Number(contextRevision()) + 1;
+	if (Storage.setItem(REVISION, revision) === false || contextRevision() !== revision) throw new Error("会话清理失败，请重试。");
+	if (photosOnly) {
+		const next = thinPhotos(Object.entries(readSessions()), 0);
+		save(next);
+		if (JSON.stringify(readSessions()) !== JSON.stringify(Object.fromEntries(next))) throw new Error("照片清理失败，请重试。");
+	} else if (Storage.removeItem(KEY) === false || Object.keys(readSessions()).length) throw new Error("会话清理失败，请重试。");
 }

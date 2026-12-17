@@ -167,7 +167,7 @@ test("上游报错 / 连不上：错误分行显示在 Siri 里，累计失败�
 	t.after(() => up.close());
 	surge.reset();
 	const bad = await trigger({ args: relayArgs(up) });
-	assert.equal(bad.json.content, "请求失败\n服务商：中转 · m-1\n原因：上游返回 401：Incorrect API key");
+	assert.equal(bad.json.content, "请求失败\n服务商：中转 · m-1\n原因：上游返回 401：Incorrect API key\n请检查密钥和模型访问权限。");
 
 	const down = await trigger({ args: { Provider: "relay", RelayURL: "http://127.0.0.1:1/v1", RelayModel: "m" } });
 	assert.match(down.json.content, /^请求失败\n服务商：中转 · m\n原因：连不上模型服务/);
@@ -250,17 +250,17 @@ function breakStoreWrite(key, error) {
 	};
 }
 
-test("脚本自己出了意外：请求原样放行，弹通知说明原因（截短），详细情况在日志里", async t => {
+test("请求统计写入出错时保留模型结果，避免重复放行，通知说明原因（截短）", async t => {
 	const up = await startUpstream((_, res) => reply(res, openaiReply("好的")));
 	t.after(() => up.close());
 	surge.reset();
 	const restore = breakStoreWrite("SiriLLM", new Error(`存储写不进去${"。".repeat(200)}`));
 	try {
 		const { out } = await trigger({ args: relayArgs(up) });
-		assert.deepEqual(out, {}, "放行");
+		assert.equal(joinDeltas(parseFrames(out.response.body)).json.content, "好的");
 		assert.equal(surge.notifications.length, 1);
 		const note = surge.notifications[0];
-		assert.deepEqual([note.title, note.subtitle], ["Siri 大模型", "脚本出错，请求已交给千问"]);
+		assert.deepEqual([note.title, note.subtitle], ["Siri 大模型", "未能保存请求统计"]);
 		assert.equal(note.body, `原因：存储写不进去${"。".repeat(80 - "存储写不进去".length)}\n详细情况看 Surge 的日志。`);
 	} finally {
 		restore();
@@ -274,7 +274,7 @@ test("意外是 JSON 解析错误时，通知里不写原文（V8 的说明里�
 	const restore = breakStoreWrite("SiriLLM", new SyntaxError(`Unexpected token '你', "你好，我的银行卡号" is not valid JSON`));
 	try {
 		const { out } = await trigger({ args: relayArgs(up) });
-		assert.deepEqual(out, {});
+		assert.equal(joinDeltas(parseFrames(out.response.body)).json.content, "好的");
 		assert.equal(surge.notifications[0].body, "原因：数据格式有误\n详细情况看 Surge 的日志。");
 		assert.ok(!JSON.stringify(surge.notifications).includes("银行卡"));
 	} finally {
@@ -654,7 +654,7 @@ test("创作请求出错（上游报错 / 没配好 / 模型没写内容）：�
 	t.after(() => up.close());
 	surge.reset();
 	const failed = await trigger({ args: relayArgs(up), body: writeAsk("出错") });
-	assert.deepEqual(failed.json, { body: "请求失败\n服务商：中转 · m-1\n原因：上游返回 401：密钥无效", refinements: BLANK_REFINEMENTS });
+	assert.deepEqual(failed.json, { body: "请求失败\n服务商：中转 · m-1\n原因：上游返回 401：密钥无效\n请检查密钥和模型访问权限。", refinements: BLANK_REFINEMENTS });
 
 	const empty = await trigger({ args: relayArgs(up), body: writeAsk("写点什么") });
 	assert.deepEqual(empty.json, { body: "请求失败\n服务商：中转 · m-1\n原因：模型没有返回内容。", refinements: BLANK_REFINEMENTS }, "模型只写了分隔行和建议，没有正文");
@@ -842,7 +842,7 @@ test("视觉智能：上游报错、模型没写内容，也显示成回答，�
 	t.after(() => up.close());
 	surge.reset();
 	const failed = await trigger({ args: relayArgs(up), headers: { "user-agent": AGENTS.vision }, body: visionBody([IMG]) });
-	assert.equal(failed.json.content, "请求失败\n服务商：中转 · m-1\n原因：上游返回 401：密钥无效");
+	assert.equal(failed.json.content, "请求失败\n服务商：中转 · m-1\n原因：上游返回 401：密钥无效\n请检查密钥和模型访问权限。");
 	const empty = await trigger({ args: relayArgs(up), headers: { "user-agent": AGENTS.vision }, body: visionBody([IMG, { type: "text", text: "这是什么" }]) });
 	assert.equal(empty.json.content, "请求失败\n服务商：中转 · m-1\n原因：模型没有返回内容。");
 	assert.deepEqual([state().fail, state().last.feature], [2, "vision"]);
@@ -1086,7 +1086,7 @@ test("联网搜索（DeepSeek）：默认不带联网工具；打开后带上联
 	assert.deepEqual(citationsIn(first.frames), [{ index: 0, title: "Web Tools | DeepSeek", url: "https://api-docs.deepseek.com/guides/web_tools/" }]);
 
 	const second = await trigger({ args: { ...args, WebSearch: "1" }, url: FOLLOW_UP(created(first.frames)), body: followUp("还能干嘛", choiceOf(first.frames)) });
-	assert.equal(second.json.content, "普通回答");
+	assert.equal(second.json.content, "普通回答\n\n未确认联网，以上回答可能不含最新信息。");
 	assert.deepEqual(up.requests[2].body.tools, DEEPSEEK_WEB_TOOLS);
 	assert.deepEqual(talkOf(up.requests[2]), [said("user", "DeepSeek 最近有什么更新"), said("assistant", "DeepSeek 已原生支持联网搜索。"), said("user", "还能干嘛")]);
 });
@@ -1136,7 +1136,7 @@ test("联网工具只给 Siri 对话：其他型号、写作工具、视觉智�
 	assert.equal("tools" in up.requests[2].body, false, "视觉智能不联网");
 
 	const fallback = await trigger({ args, body: ask("拒收测试") });
-	assert.equal(fallback.json.content, "正常回答");
+	assert.equal(fallback.json.content, "正常回答\n\n联网失败，以上为普通回答。");
 	assert.deepEqual(up.requests[3].body.tools, DEEPSEEK_WEB_TOOLS);
 	assert.equal("tools" in up.requests[4].body, false, "重试时去掉了联网工具");
 });

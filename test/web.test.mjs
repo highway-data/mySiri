@@ -272,7 +272,7 @@ test("出错时也一定有响应：入口里存储失败 → 500 提示页；�
 		breakWrite("SiriLLMSettings");
 		const response = await post(token, "save", { set: { Timeout: "70" } });
 		assert.equal(response.status, 500);
-		assert.deepEqual(JSON.parse(response.body), { ok: false, error: "面板出错了：写不进去" });
+		assert.deepEqual(JSON.parse(response.body), { ok: false, error: "保存失败，无法确认本地存储写入结果，请检查空间后重试。" });
 	} finally {
 		globalThis.$persistentStore.write = write;
 	}

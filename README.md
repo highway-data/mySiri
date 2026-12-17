@@ -20,6 +20,10 @@ Surge、Loon、Quantumult X、Stash、Shadowrocket 通用：把 Siri 的通用�
 支持 Grok、Claude、GPT、Gemini、DeepSeek，以及 OpenAI 兼容和 Claude 格式的中转，还能添加自己的服务商。
 DeepSeek 可以打开联网搜索，回答附来源卡片。
 
+## mySiri 移动定制版
+
+iPhone + Shadowrocket 的 1.9.0-hardened 使用下方定制版订阅。场景设置、接管与回退、验证边界见[移动端使用与复验](docs/MOBILE-1.9.md)。本地构建不会更新手机订阅。其余代理工具的介绍保留上游用法。
+
 ## 打开方法
 
 装好并开启 MITM 后，打开 iOS 设置 → 千问 → 反馈与申诉，浏览器会直接打开设置面板。
@@ -49,7 +53,7 @@ https://raw.githubusercontent.com/SirilLM/siri-llm/main/Siri.LLM.stoverride
 
 ### Shadowrocket 模块
 
-https://raw.githubusercontent.com/SirilLM/siri-llm/main/Siri.LLM.shadowrocket.sgmodule
+https://raw.githubusercontent.com/highway-data/mySiri/main/Siri.LLM.shadowrocket.sgmodule
 
 脚本用 WebView 引擎，需要 Shadowrocket 2.2.78 及以上。
 

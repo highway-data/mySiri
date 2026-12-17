@@ -1,3 +1,4 @@
+import { isNative } from "./scenes.mjs";
 import { getBalance } from "./balance.mjs";
 import { base64ToBytes } from "./bytes.mjs";
 import { resolveConfig } from "./config.mjs";
@@ -69,7 +70,7 @@ export async function run() {
 	try {
 		const args = loadArgs();
 		setLogLevel(args.LogLevel);
-		if (!isEnabled(args, "account")) {
+		if (isNative(args) || !isEnabled(args, "account")) {
 			log.info("设置页账号名已在设置里关闭，原样放行");
 			return complete({});
 		}

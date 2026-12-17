@@ -217,11 +217,11 @@ export function buildRequest(cfg, system, messages, { maxTokens = cfg.maxTokens,
 				role: m.role === "assistant" ? "model" : "user",
 				parts: m.parts.map(part => (part.type === "text" ? { text: part.text } : { inlineData: { mimeType: part.mime, data: part.data } })),
 			})),
-			...(maxTokens && { generationConfig: { maxOutputTokens: maxTokens } }),
 			...(serverTools?.length && { tools: serverTools }),
 		};
 		const url = `${GEMINI_ROOT}/models/${encodeURIComponent(cfg.model.replace(/^models\//, ""))}:generateContent`;
-		return { url, headers: geminiHeaders, body: JSON.stringify({ ...body, ...cfg.body }) };
+		const generationConfig = { ...cfg.body?.generationConfig, ...(maxTokens && { maxOutputTokens: maxTokens }) };
+		return { url, headers: geminiHeaders, body: JSON.stringify({ ...body, ...cfg.body, ...(Object.keys(generationConfig).length && { generationConfig }) }) };
 	}
 	if (cfg.format === "responses") {
 		// store: false —— 不让服务商替你保存这次对话
@@ -229,6 +229,7 @@ export function buildRequest(cfg, system, messages, { maxTokens = cfg.maxTokens,
 		if (maxTokens) body.max_output_tokens = maxTokens;
 		setTools(body, tools, serverTools, t => ({ type: "function", name: t.name, description: t.description, parameters: t.parameters }));
 		const merged = { ...body, ...cfg.body };
+		if (cfg.forceSearch && cfg.provider === "openai" && serverTools?.length) merged.tool_choice = "required";
 		if (merged.reasoning && !merged.reasoning.effort) delete merged.reasoning;
 		return { url: endpoint(cfg.baseURL, "/responses"), headers, body: JSON.stringify(merged) };
 	}
@@ -420,6 +421,22 @@ function extractAnswer(json) {
 	};
 }
 
+// 工具声明只代表可用。优先检查执行结果，不能从回答文本猜测是否联网。
+export function responseMeta(json) {
+	const data = json.response ?? json;
+	const model = data.model ?? data.modelVersion ?? data.message?.model;
+	const calls = Array.isArray(data.output) ? data.output.filter(item => item?.type === "web_search_call") : [];
+	const blocks = Array.isArray(data.content) ? data.content.filter(item => item?.type === "web_search_tool_result") : [];
+	const ground = data.candidates?.[0]?.groundingMetadata;
+	const ok = calls.some(item => item.status === "completed") || json.type === "response.web_search_call.completed"
+		|| blocks.some(item => Array.isArray(item.content)) || ground?.webSearchQueries?.length || ground?.groundingChunks?.some(item => item.web?.uri);
+	const failed = calls.some(item => ["failed", "incomplete"].includes(item.status)) || blocks.some(item => item.content?.type === "web_search_tool_result_error");
+	return {
+		...(typeof model === "string" && model.trim() && { actualModel: model.trim().replace(/[\r\n]/g, " ").slice(0, 200) }),
+		...(ok ? { searched: true } : failed ? { searchFailed: true } : {}),
+	};
+}
+
 /**
  * 回答和工具调用之外，再带上网址引用（没有引用就不带 annotations）。
  * @param {object} json 解析后的响应
@@ -429,7 +446,7 @@ function extractReply(json) {
 	const reply = extractAnswer(json);
 	const annotations = extractAnnotations(json);
 	const usage = extractUsage(json);
-	return { ...reply, ...(annotations.length > 0 && { annotations }), ...(usage && { usage }) };
+	return { ...reply, ...responseMeta(json), ...(annotations.length > 0 && { annotations }), ...(usage && { usage }) };
 }
 
 /**
@@ -458,6 +475,7 @@ function parseReplyBody(body, status, contentType) {
 		const annotations = [];
 		const seen = new Set();
 		let usage;
+		const meta = {};
 		const text = body
 			.split(/\r?\n\r?\n/)
 			.flatMap(block => block.split(/\r?\n/).filter(line => line.startsWith("data:")))
@@ -466,11 +484,12 @@ function parseReplyBody(body, status, contentType) {
 			.map(data => {
 				const chunk = JSON.parse(data);
 				extractAnnotations(chunk, annotations, seen);
+				Object.assign(meta, responseMeta(chunk));
 				usage = extractUsage(chunk) ?? usage;
 				return extractAnswer(chunk).text;
 			})
 			.join("");
-		return { text, toolCalls: [], ...(annotations.length > 0 && { annotations }), ...(usage && { usage }) };
+		return { text, toolCalls: [], ...meta, ...(annotations.length > 0 && { annotations }), ...(usage && { usage }) };
 	}
 	let json;
 	try {
@@ -506,6 +525,7 @@ export function stripThinking(text) {
  */
 export async function callModel(cfg, messages, { maxTokens, timeout = cfg.timeout, tools, serverTools, now = new Date(), system = cfg.system } = {}) {
 	// 每次请求都在系统提示词最后附上手机上的当前时间（见 src/now.mjs）
+	if (cfg.forceSearch) system += "\n请务必先执行联网搜索，根据检索结果回答。";
 	const request = buildRequest(cfg, `${system}\n\n${describeNow(now)}`, messages, { ...(maxTokens !== undefined && { maxTokens }), tools, serverTools });
 	let response;
 	try {
@@ -513,5 +533,14 @@ export async function callModel(cfg, messages, { maxTokens, timeout = cfg.timeou
 	} catch (error) {
 		throw new UpstreamError(`连不上模型服务：${failureText(error)}`);
 	}
-	return parseResponse(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
+	const reply = parseResponse(response.status, typeof response.body === "string" ? response.body : "", headerOf(response.headers, "content-type"));
+	// 部分服务商只回传来源，显式失败始终优先于引用。
+	if (serverTools?.length && !reply.searchFailed && reply.annotations?.length && !["openai", "grok"].includes(cfg.provider)) reply.searched = true;
+	if (cfg.forceSearch && !reply.searched) {
+		const error = new UpstreamError("强制联网失败，未收到可核实的搜索结果。");
+		error.usage = reply.usage;
+		error.actualModel = reply.actualModel;
+		throw error;
+	}
+	return reply;
 }

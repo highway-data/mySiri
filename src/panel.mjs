@@ -132,5 +132,6 @@ export const describeEntry = entry => ({
 	error: entry.error ?? "",
 	...(entry.usage && { usage: entry.usage }),
 	...(entry.fallback && { fallback: true }),
+	...(entry.scene && { scene: entry.scene, search: entry.search, effort: entry.effort, modelSource: entry.modelSource, failureType: entry.failureType, fallbackReason: entry.fallbackReason }),
 	...(entry.directive && { directive: entry.directive }),
 });

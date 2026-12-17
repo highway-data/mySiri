@@ -10,12 +10,13 @@ export const PING = "只回复：pong";
  * @param {{text?:string,timeout?:number}} [options] text 是要问的话（默认 PING）；timeout 是最多等多少秒（默认用配置里的）
  * @returns {Promise<{provider:string,model:string,ok:boolean,ms:number,reply?:string,error?:string}>} 测试结果；成功时有模型的回答，失败时有原因
  */
-export async function testModel(cfg, { text = PING, timeout = cfg.timeout } = {}) {
+export async function testModel(cfg, { text = PING, timeout = cfg.timeout, scene } = {}) {
 	const started = Date.now();
 	const base = { provider: cfg.provider, model: cfg.model };
 	try {
-		const reply = await callModel(cfg, [{ role: "user", parts: [{ type: "text", text }] }], { timeout });
-		return { ...base, ok: true, ms: Date.now() - started, reply: reply.text.trim() };
+		const reply = await callModel(cfg, [{ role: "user", parts: [{ type: "text", text }] }], { timeout, ...(scene && { serverTools: cfg.serverTools, system: scene === "Vision" ? cfg.visionPrompt : scene === "Compose" ? cfg.composePrompt : cfg.system }) });
+		if (scene && !reply.text.trim()) throw new Error("模型没有返回内容。");
+		return { ...base, ...(scene && { actualModel: reply.actualModel, searched: reply.searched }), ok: true, ms: Date.now() - started, reply: reply.text.trim() };
 	} catch (error) {
 		return { ...base, ok: false, ms: Date.now() - started, error: error?.message ?? String(error) };
 	}

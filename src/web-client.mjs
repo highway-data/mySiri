@@ -6,7 +6,7 @@
  * 界面一律用 textContent / 文本节点生成（见 h），不用 innerHTML：
  * 服务商返回的模型名、错误说明、模型的回答都是外面来的文字，不能当成网页代码。
  *
- * 界面是一个「应用壳」：手机上底部是标签栏，宽屏上左边是侧栏；五个页面——概览、模型、提示词、接管、设置。
+ * 界面是一个「应用壳」：手机上底部是标签栏，宽屏上左边是侧栏；六个页面——概览、模型、场景、提示词、接管、设置。
  * 只画当前这个页面的卡片；换页面不会丢失已经填的内容（它们都在 draft 里）。
  * 数据流：打开页面 → api("state") 取回当前设置 → 用户的修改先存进 draft（草稿）→
  * 「测试」「选择模型」把草稿一起交给 Surge 试用 → 点「保存」才真正写入。
@@ -77,30 +77,10 @@ export function client(boot) {
 
 	// ---------- 图标（线条风格，颜色跟随文字） ----------
 
-	const ICONS = {
-		home: [["path", { d: "M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" }], ["polyline", { points: "9 22 9 12 15 12 15 22" }]],
-		cpu: [["rect", { x: 4, y: 4, width: 16, height: 16, rx: 2 }], ["rect", { x: 9, y: 9, width: 6, height: 6 }], ["path", { d: "M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3" }]],
-		text: [["path", { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" }], ["polyline", { points: "14 2 14 8 20 8" }], ["path", { d: "M16 13H8M16 17H8M10 9H8" }]],
-		toggle: [["rect", { x: 1, y: 5, width: 22, height: 14, rx: 7 }], ["circle", { cx: 16, cy: 12, r: 3 }]],
-		sliders: [["path", { d: "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" }]],
-		message: [["path", { "fill-rule": "evenodd", fill: "currentColor", stroke: "none", d: "M12 3.8c4.97 0 9 3.36 9 7.5 0 4.14-4.03 7.5-9 7.5-1.26 0-2.46-.22-3.55-.61L3.4 20.2l1.68-4.73A6.83 6.83 0 0 1 3 11.3c0-4.14 4.03-7.5 9-7.5Zm-3.4 6.35a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3Zm3.4 0a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3Zm3.4 0a1.15 1.15 0 1 0 0 2.3 1.15 1.15 0 0 0 0-2.3Z" }]],
-		pen: [["path", { fill: "currentColor", stroke: "none", d: "M16.6 3.6l3.8 3.8-1.5 1.5-3.8-3.8 1.5-1.5ZM14.1 6.1l3.8 3.8-8.1 8.1-5.2 1.2 1.2-5.2 8.3-7.9ZM11.5 18.7h8a.95.95 0 0 1 0 1.9h-8a.95.95 0 0 1 0-1.9Z" }]],
-		eye: [["path", { "fill-rule": "evenodd", fill: "currentColor", stroke: "none", d: "M2 12C5.5 5.5 18.5 5.5 22 12 18.5 18.5 5.5 18.5 2 12Zm10-3.9a3.9 3.9 0 1 0 0 7.8 3.9 3.9 0 0 0 0-7.8Zm0 1.8a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2Z" }]],
-		user: [["circle", { cx: 12, cy: 7.8, r: 4, fill: "currentColor", stroke: "none" }], ["path", { fill: "currentColor", stroke: "none", d: "M12 13.4c4.4 0 7.8 1.8 7.8 5.2 0 .9-.7 1.6-1.6 1.6H5.8c-.9 0-1.6-.7-1.6-1.6 0-3.4 3.4-5.2 7.8-5.2Z" }]],
-		model_gemini: [["path", { fill: "currentColor", stroke: "none", d: "M12 .9C12 8.7 8.7 12 .9 12 8.7 12 12 15.3 12 23.1 12 15.3 15.3 12 23.1 12 15.3 12 12 8.7 12 .9Z" }]],
-		model_openai: [["path", { "stroke-width": 1.92, d: "M9.15 13.65L9.15 6.81A4.28 4.28 0 0 1 17.53 5.63M9.15 10.35L15.07 6.94A4.28 4.28 0 0 1 20.28 13.61M12 8.71L17.92 12.13A4.28 4.28 0 0 1 14.75 19.98M14.85 10.35L14.85 17.19A4.28 4.28 0 0 1 6.47 18.37M14.85 13.65L8.93 17.06A4.28 4.28 0 0 1 3.72 10.39M12 15.29L6.08 11.87A4.28 4.28 0 0 1 9.25 4.02" }]],
-		model_claude: [["circle", { cx: 12, cy: 12, r: 2.55, fill: "currentColor", stroke: "none" }], ["path", { "stroke-width": 2.05, d: "M12 10.3L12 1.3M12.82 10.51L16.22 4.39M13.44 11.1L20.9 6.44M13.7 11.91L20.49 11.56M13.53 12.75L21.53 16.65M12.93 13.43L16.79 19.38M12.06 13.7L12.37 22.69M11.2 13.5L7.96 19.59M10.57 12.93L3.19 17.72M10.3 12.06L3.31 12.3M10.5 11.2L2.82 7.12M11.12 10.54L7.57 4.63" }]],
-		model_grok: [["path", { "stroke-width": 2.22, d: "M5.36 16.65A8.1 8.1 0 0 1 16.41 5.21M18.64 7.35A8.1 8.1 0 0 1 7.59 18.79" }], ["path", { fill: "currentColor", stroke: "none", d: "M2.1 21.9L11.02 11.22 21.9 2.1 12.98 12.78Z" }]],
-		model_deepseek: [["path", { "fill-rule": "evenodd", fill: "currentColor", stroke: "none", d: "M8.47 9.83C10.63 5.27 15.99 3.68 20.32 5.73C23.29 7.21 23.74 10.75 21.92 13.71C19.64 17.36 14.62 18.73 10.29 17.13C7.1 15.88 4.93 13.25 4.13 10.06C2.77 10.97 1.4 11.2 0.6 10.52C1.28 8.69 2.65 7.55 4.13 7.33C3.22 5.73 2.99 4.13 3.56 2.88C5.27 3.56 6.3 5.16 6.41 7.1C6.53 8.69 7.33 9.95 8.47 9.83ZM14.39 16.45C13.48 19.41 11.43 21.01 9.49 21.12C10.4 19.18 11.2 17.59 11.66 15.99ZM9.93 13.68L10.82 14.36L11.78 14.93L12.79 15.36L13.85 15.66L14.93 15.82L16.03 15.83L17.12 15.69L18.19 15.41L19.23 14.98L20.22 14.43L21.16 13.75L22.04 12.95L21.79 12.64L20.81 13.22L19.83 13.68L18.85 14.03L17.88 14.29L16.91 14.46L15.95 14.55L15 14.56L14.05 14.49L13.09 14.34L12.12 14.09L11.16 13.74L10.2 13.29ZM18.73 8.01a1.14 1.14 0 1 0 0 2.28 1.14 1.14 0 0 0 0 -2.28Z" }]],
-		model_generic: [["polyline", { points: "4.2 6.8 10.6 12 4.2 17.2", "stroke-width": 2.6 }], ["line", { x1: 12.6, y1: 17.2, x2: 20, y2: 17.2, "stroke-width": 2.6 }]],
-		alert: [["path", { d: "M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" }], ["path", { d: "M12 9v4M12 17h.01" }]],
-		chevron: [["polyline", { points: "9 18 15 12 9 6" }]],
-		bolt: [["polygon", { points: "13 2 3 14 12 14 11 22 21 10 12 10 13 2" }]],
-	};
 
 	/** 画一个图标。size 是边长（像素） */
 	const icon = (name, size) =>
-		svg("svg", { viewBox: "0 0 24 24", width: size || 20, height: size || 20, fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", class: "ic" }, ...ICONS[name].map(([tag, attrs]) => svg(tag, attrs)));
+		svg("svg", { viewBox: "0 0 24 24", width: size || 20, height: size || 20, fill: "none", stroke: "currentColor", "stroke-width": 1.8, "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", class: "ic" }, ...(view?.icons[name] || [["polygon", { points: "13 2 3 14 12 14 11 22 21 10 12 10 13 2" }]]).map(([tag, attrs]) => svg(tag, attrs)));
 
 	/** 细长的进度条：宽度写成百分比，放在 SVG 的属性里 */
 	const meter = (percent, tone) =>
@@ -168,6 +148,7 @@ export function client(boot) {
 	 * @param {string} value 现在填的文字
 	 */
 	const edit = (name, value) => {
+		ui.trial = null;
 		if (isSecret(name) ? value === "" : value === saved(name)) delete draft[name];
 		else draft[name] = value;
 		syncBar();
@@ -237,6 +218,7 @@ export function client(boot) {
 	const textRow = ({ title, name, placeholder, numeric, after, onedit }) => {
 		const input = h("input", {
 			type: "text",
+			"aria-label": title,
 			value: val(name),
 			placeholder,
 			autocomplete: "off",
@@ -263,6 +245,7 @@ export function client(boot) {
 		if (clearing) hint = "保存后会清除";
 		const input = h("input", {
 			type: "text",
+			"aria-label": title,
 			class: "secret",
 			value: Object.hasOwn(draft, name) ? draft[name] : "",
 			placeholder: hint,
@@ -373,6 +356,8 @@ export function client(boot) {
 		const item = savedProvider();
 		const key = view.secrets[keyName(item)];
 		const blank = item.relay ? "未填写（中转可以不填）" : item.custom ? "未填写（可以不填）" : "未填写";
+		const warnings = Object.entries(view.issues).map(([id, error]) => (view.scenes[id] || (id === "Fallback" ? "备用模型" : "绘图")) + " · " + error);
+		const ready = config.ok && !warnings.length;
 		const rows = item.missing ? [] : [staticRow("密钥", key ? "已填写" + (key.hint ? " " + key.hint : "") : blank, key || keyOptional(item) ? "" : "bad")];
 		if (status.balanceSupported) rows.push(row(label("余额"), h("span", { class: "value" }, ui.balanceBusy ? "查询中……" : status.balance || "查不到"), linkButton("刷新", refreshBalance)));
 		rows.push(staticRow("设置页账号名", status.accountName));
@@ -380,8 +365,8 @@ export function client(boot) {
 		if (status.test) rows.push(staticRow("最近测试", status.test, status.testOk ? "good" : "bad"));
 		return card(
 			{},
-			h("div", { class: "hero" }, modelChip(item, config), grow(h("p", { class: "eyebrow" }, config.label || "还没选好服务商"), h("p", { class: "big" }, config.model || "没有模型")), badge(config.ok ? "已就绪" : "未配置", config.ok ? "good" : "bad")),
-			config.ok ? null : h("div", { class: "banner bad" }, icon("alert", 18), h("span", {}, config.error)),
+			h("div", { class: "hero" }, modelChip(item, config), grow(h("p", { class: "eyebrow" }, config.label || "还没选好服务商"), h("p", { class: "big" }, config.model || "没有模型")), badge(view.native ? "已暂停" : ready ? "已就绪" : "未配置", ready && !view.native ? "good" : "bad")),
+			ready ? null : h("div", { class: "banner bad" }, icon("alert", 18), h("span", {}, [config.error, ...warnings].filter(Boolean).join(" / "))),
 			list(rows),
 			actionRow(button({ text: "测试连接", primary: true, busy: ui.testBusy, onclick: runTest }), button({ text: "模型设置", onclick: () => go("models") })),
 			ui.testBusy ? wait("正在等待模型回答，最多 50 秒。") : ui.testResult ? testResultRow(ui.testResult) : null,
@@ -417,14 +402,14 @@ export function client(boot) {
 	const takeoverCard = () =>
 		card(
 			{ title: "接管状态", action: linkButton("管理", () => go("features")) },
-			list(view.features.map(item => row(chip(FEATURE_ICON[item.id], item.enabled ? "" : "muted"), grow(label(item.name)), badge(item.enabled ? "已开启" : "已关闭", item.enabled ? "good" : "")))),
+			list(view.features.map(item => row(chip(FEATURE_ICON[item.id], item.enabled ? "" : "muted"), grow(label(item.name)), badge(view.native ? "已暂停" : item.enabled ? "已开启" : "已关闭", item.enabled && !view.native ? "good" : "")))),
 		);
 
 	const logRow = entry => {
 		const tone = entry.pass ? "muted" : entry.ok ? "good" : "bad";
-		const name = featureName(entry.feature) + (entry.kind === "image" ? SEP + "绘图" : "") + (entry.directive ? SEP + entry.directive : "");
+		const name = (view.scenes[entry.scene] || featureName(entry.feature)) + (!entry.scene && entry.kind === "image" ? SEP + "绘图" : "") + (entry.directive ? SEP + entry.directive : "");
 		const tok = entry.usage?.total ? formatTokens(entry.usage.total) + " tok" + (entry.usage.reasoning ? "（思考 " + formatTokens(entry.usage.reasoning) + "）" : "") : "";
-		const detail = entry.pass ? [entry.when, "原样交给千问"] : [entry.when, entry.seconds, entry.chars ? entry.chars + " 字" : "", tok, entry.model];
+		const detail = entry.pass ? [entry.when, "原样交给千问"] : [entry.when, entry.seconds, entry.chars ? entry.chars + " 字" : "", tok, entry.label && entry.scene ? entry.label : "", entry.model, entry.modelSource, entry.effort, entry.search && (entry.search === "已联网" ? entry.search : "联网" + entry.search), entry.fallbackReason, entry.failureType];
 		return h(
 			"div",
 			{ class: "row log" },
@@ -526,7 +511,7 @@ export function client(boot) {
 						{ value: "no", label: "不能识图" },
 					],
 					fallback: "auto",
-					after: () => {},
+					after: () => renderOne("model"),
 				}),
 				textRow({ title: "User-Agent", name: field("UserAgent"), placeholder: view.defaults.userAgent }),
 				areaRow({ title: "额外请求头", hint: "一行一个「名称: 值」，值只能是英文。", value: val(field("Headers")), placeholder: "HTTP-Referer: https://example.com\nX-Title: Siri", rows: 3, oninput: event => edit(field("Headers"), event.target.value) }),
@@ -592,7 +577,7 @@ export function client(boot) {
 					name: "ReasoningEffort",
 					options: item.reasoning.options.map(value => ({ value, label: effortLabels[value] || value })),
 					fallback: item.reasoning.default,
-					after: () => {},
+					after: () => renderOne("model"),
 				}),
 			);
 		}
@@ -641,45 +626,122 @@ export function client(boot) {
 
 	// ---------- 按场景分模型 ----------
 
-	const routingCard = () => {
-		const open = Boolean(ui.open.routing);
-		const configured = ["VisionProvider", "VisionModel", "ComposeProvider", "ComposeModel"].filter(name => val(name)).length;
-		const toggleOpen = () => {
-			ui.open.routing = !open;
-			renderOne("routing");
+	// 场景页的编辑与模型页共用草稿，不复制服务商密钥。
+	const effortNames = { low: "低", medium: "中", high: "高", max: "最高", xhigh: "极高", auto: "模型默认", off: "关闭" };
+	const policyNames = { off: "不联网", auto: "自动联网", force: "强制联网" };
+	const optionsOf = map => Object.entries(map).map(([value, label]) => ({ value, label }));
+	const modes = { fast: "快速", balanced: "均衡", pro: "专业", native: "原生千问" };
+	const modeCard = () => {
+		const remaining = Number(saved("NativeUntil")) - Date.now();
+		const timed = remaining > 0;
+		clearTimeout(ui.timer);
+		if (timed && typeof window !== "undefined") ui.timer = setTimeout(reloadStatus, Math.min(remaining + 100, 2147483647));
+		const active = timed ? "native" : saved("QuickMode");
+		const change = async (mode, minutes = 0) => {
+			if (saving) return;
+			saving = true;
+			syncBar();
+			const result = await api("save", { set: { QuickMode: mode, NativeUntil: minutes ? String(Date.now() + minutes * 60000) : "" } });
+			saving = false;
+			syncBar();
+			if (!result.ok) return toast(result.error, "bad");
+			view = result;
+			renderAll();
+			syncBar();
+			toast(minutes ? "已临时切回千问" : "已切换到" + modes[mode]);
 		};
-		const head = h(
-			"div",
-			{
-				class: "card-head click",
-				role: "button",
-				tabindex: "0",
-				"aria-expanded": open ? "true" : "false",
-				onclick: toggleOpen,
-				onkeydown: event => {
-					if (event.key !== "Enter" && event.key !== " ") return;
-					event.preventDefault();
-					toggleOpen();
-				},
-			},
-			grow(h("h2", {}, "按场景分模型"), h("p", { class: "hint" }, configured ? "已单独配置 " + configured + " 项" : "留空则全部跟随主对话模型")),
-			badge(configured ? "已自定义" : "跟随主模型", configured ? "accent" : ""),
-			h("span", { class: "chev" }, icon("chevron", 18)),
-		);
-		const body = open
-			? [
-					list([
-						selectRow({ title: "视觉智能服务商", name: "VisionProvider", options: providerOptions("VisionProvider", [{ value: "", label: "跟随主对话" }]), after: () => renderOne("routing") }),
-						textRow({ title: "视觉智能模型", name: "VisionModel", placeholder: "留空用该服务商默认模型", after: linkButton("选择", () => pickModel("vision")) }),
-						selectRow({ title: "写作工具服务商", name: "ComposeProvider", options: providerOptions("ComposeProvider", [{ value: "", label: "跟随主对话" }]), after: () => renderOne("routing") }),
-						textRow({ title: "写作工具模型", name: "ComposeModel", placeholder: "留空用该服务商默认模型", after: linkButton("选择", () => pickModel("compose")) }),
-					]),
-					foot("可为相机识图和写作工具分别指定更合适的模型，密钥自动复用对应服务商已保存的密钥。"),
-				]
-			: [];
-		return h("section", { class: "card" + (open ? " open" : "") }, head, ...body);
+		return card({ title: "快捷模式", hint: timed ? "将在 " + new Date(Number(saved("NativeUntil"))).toLocaleTimeString() + " 恢复" : { balanced: "按各场景的配置回答", fast: "优先低思考", pro: "优先高思考", native: "已暂停接管，选择其他模式恢复" }[active] },
+			h("div", { class: "row modes" }, segmented(optionsOf(modes), active, mode => change(mode))),
+			active !== "native" ? row(grow(label("临时用千问")), ...[10, 60].map(n => linkButton(n === 10 ? "10 分钟" : "1 小时", () => change(active, n)))) : null);
 	};
-
+	const routingCard = () => card({ title: "按场景分模型", action: linkButton("管理场景", () => go("scenes")) });
+	const sceneStats = () => {
+		const rows = Object.entries(view.scenes).flatMap(([id, name]) => {
+			const item = view.sceneStats[id];
+			if (!item) return [];
+			const tokens = item.reported ? formatTokens(item.tokens) + (item.reported < item.count ? "*" : "") : "—";
+			return [row(grow(label(name), h("p", { class: "hint" }, item.success + " / " + item.count + " 次成功")), h("span", { class: "value" }, tokens + " Token" + SEP + seconds(item.ms / item.count)))];
+		});
+		return rows.length ? group("场景用量", rows, "累计用量及每次平均耗时。* 表示部分请求未返回用量。") : null;
+	};
+	const toggleRow = (title, name, cardId) => row(grow(label(title)), switchControl(val(name) !== "0", title, next => {
+		edit(name, next ? "1" : "0");
+		renderOne(cardId);
+	}));
+	const sceneCard = () => {
+		const id = ui.scene;
+		const open = next => {
+			ui.scene = next;
+			ui.trial = null;
+			renderPage();
+			if (typeof window !== "undefined") window.scrollTo(0, 0);
+		};
+		if (!id) {
+			const rows = Object.entries(view.scenes).map(([key, name]) => {
+				const draw = key === "Draw";
+				const item = draw ? imageProvider() : pickProvider(val, key + "Provider") || provider();
+				const model = draw ? val("ImageModel") || item?.image?.model : val(key + "Model") || val(modelName(item)) || item.model;
+				const level = val(key + "Effort") || val("ReasoningEffort");
+				const effort = item?.reasoning?.options.includes(level) ? level : item?.reasoning?.default;
+				const status = !Object.keys(draft).length && (view.issues[key] || (draw && view.issues.Image));
+				const web = val(key + "Search") || (key === "Search" && val("DailySearch"));
+				const summary = !item ? "未启用" : [item.label, model, !draw && item.reasoning && effortNames[effort], !draw && (policyNames[web] || (val("WebSearch") === "1" && !["Vision", "Compose"].includes(key) ? "允许联网" : "不联网"))].filter(Boolean).join(SEP);
+				return h("button", { type: "button", class: "row pick route", onclick: () => open(key) },
+					grow(label(name), h("p", { class: "hint" + (status ? " bad" : "") }, status || summary)), icon("chevron", 16));
+			});
+			return card({ title: "场景管理", hint: "默认使用 " + provider().label + "，同一家共用密钥。" }, list([toggleRow("自动识别场景", "AutoScenes", "scenes"), ...rows]), foot("在手机上按关键词识别，不额外调用模型。语音口令只覆盖当次，优先于快捷模式和场景设置。"));
+		}
+		const after = () => { ui.trial = null; renderOne("scenes"); };
+		const choose = (title, field, options) => selectRow({ title, name: id + field, options, after });
+		const item = pickProvider(val, id + "Provider") || provider();
+		const first = { value: "", label: "跟随默认" };
+		const rows = [
+			selectRow({ title: "服务商", name: id + "Provider", options: providerOptions(id + "Provider", [first]), after: () => {
+				for (const key of ["Model", "Effort", "Search"]) edit(id + key, "");
+				after();
+			} }),
+			textRow({ title: "模型", name: id + "Model", placeholder: val(modelName(item)) || item.model || "必填", after: linkButton("选择", () => pickModel(id)) }),
+		];
+		if (item.id !== provider().id && !keyOptional(item) && !item.missing) rows.push(secretRow(item.label + " 密钥", item));
+		if (item.reasoning) {
+			const nativeGemini = item.id === "gemini" && (["auto", "force"].includes(val(id + "Search")) || (!val(id + "Search") && val("WebSearch") === "1"));
+			const levels = item.reasoning.options.filter(v => !nativeGemini || !["off", "xhigh"].includes(v));
+			rows.push(choose("思考等级", "Effort", [first, ...levels.map(value => ({ value, label: effortNames[value] + " · " + value }))]));
+		}
+		if (item.search) rows.push(choose("联网搜索", "Search", [first, ...optionsOf(id === "Draw" ? { off: "不联网" } : policyNames)]));
+		rows.push(textRow({ title: "最长等待（秒）", name: id + "Timeout", numeric: true, placeholder: val("Timeout") || "60" }),
+			textRow({ title: "回答长度上限", name: id + "MaxTokens", numeric: true, placeholder: val("MaxTokens") || "自动" }),
+			choose("失败处理", "Failure", [first, { value: "stop", label: "显示错误，不兜底" }]),
+			areaRow({ title: "专属提示词", value: val(id + "Prompt"), placeholder: "留空使用默认提示词", rows: 3, oninput: e => edit(id + "Prompt", e.target.value) }));
+		const trial = async () => {
+			if (!(await ask("测试当前场景", "向 " + item.label + " 发送一条文字测试，可能产生费用。不会发送照片或历史对话。", { confirm: "测试" }))) return;
+			ui.testing = true;
+			after();
+			const result = await api("test", { values: draft, scene: id, prompt: id === "Search" ? "搜索今天的科技新闻，简答一句。" : "" });
+			ui.testing = false;
+			if (ui.scene !== id) return;
+			ui.trial = result;
+			renderOne("scenes");
+		};
+		rows.push(actionRow(button({ text: "测试当前场景", primary: true, busy: ui.testing, onclick: trial }), button({ text: "跟随默认配置", onclick: () => {
+			for (const field of view.sceneFields) edit(id + field, "");
+			after();
+		} })));
+		if (ui.trial) rows.push(resultRow({ ok: ui.trial.ok, meta: [ui.trial.model, ui.trial.effort, ui.trial.search].filter(Boolean).join(SEP), body: ui.trial.reply || ui.trial.error }));
+		return card({ title: view.scenes[id], hint: id === "Draw" ? "这里配置理解画图指令的模型，出图模型在下方。" : "留空继承默认配置，改完请保存。", action: linkButton("全部场景", () => open(null)) },
+			list(rows), foot("自动模式按时效关键词联网。强制联网无法核实搜索时会报错。等待时间为主备合计 10–110 秒。"));
+	};
+	const privacyCard = () => {
+		const clear = async (target, title) => {
+			if (!(await ask(title, "仅清理手机本地缓存，无法撤销。密钥、场景和用量统计保留。", { confirm: "清除", danger: true }))) return;
+			const res = await api("clear-data", { target });
+			if (res.ok && target === "images") ui.drawResult = null;
+			toast(res.ok ? "已清除" : res.error, res.ok ? "" : "bad");
+		};
+		return group("会话与隐私", [toggleRow("保留追问上下文", "KeepContext", "privacy"), toggleRow("保留识图照片", "KeepPhotos", "privacy"),
+			...Object.entries({ sessions: "清除全部会话及照片", photos: "仅清除识图照片", images: "清除绘图缓存" }).map(([key, name]) => row(linkButton(name, () => clear(key, name))))],
+			"关闭后停止读写相应的历史记录。已有缓存可单独清除。清除统计不会删除会话。");
+	};
 	// ---------- 失败自动兜底 ----------
 
 	const fallbackCard = () => {
@@ -722,7 +784,7 @@ export function client(boot) {
 		if (fb && fb !== "qianwen") {
 			fbRows.push(textRow({ title: "备用模型", name: "FallbackModel", placeholder: "留空用该服务商默认模型", after: linkButton("选择", () => pickModel("fallback")) }));
 		}
-		const body = open ? [list(fbRows), foot("主模型连不上、报错或超时时，自动用备用模型重试一次（强制低思考、不联网以保证速度），或直接退回原版千问。")] : [];
+		const body = open ? [list(fbRows), foot("主备共用时间额度。备用模型只做普通回答，切换服务商时只发送当前问题。强制联网失败时直接提示。")] : [];
 		return h("section", { class: "card" + (open ? " open" : "") }, head, ...body);
 	};
 
@@ -751,7 +813,7 @@ export function client(boot) {
 			h(
 				"div",
 				{ class: "explain" },
-				h("p", { class: "summary" }, "回答前先上网搜索最新信息，并在回答里附上来源卡片。"),
+				h("p", { class: "summary" }, "允许服务商调用搜索工具。可到「场景」为具体任务选择自动或强制联网。"),
 				h("p", { class: "state" + (on ? " active" : "") }, info.blocksImage ? "打开：联网搜索生效，这时 Siri 不能画图。" : "打开：联网搜索生效，可与画图同时使用。"),
 				h("p", { class: "state" + (on ? "" : " active") }, "关闭：只用模型自己的知识回答（也可用语音口令「上网查…」单次开启）。"),
 			),
@@ -863,7 +925,7 @@ export function client(boot) {
 				"div",
 				{ class: "explain" },
 				h("p", { class: "summary" }, "说话开头带口令，无需打开面板即可单次切模式："),
-				h("p", { class: "state" + (on ? " active" : "") }, "「深度思考…」高思考 ｜ 「快速回答…」低思考 ｜ 「上网查…」临时联网 ｜ 「用 Claude 问…」临时切模型 ｜ 「原版千问…」放行给千问。"),
+				h("p", { class: "state" + (on ? " active" : "") }, "由低到高可说「快速回答」「仔细想想」「深度思考」「极限思考」「最高等级思考」。可搭配「上网查」「不要联网」「用 GPT」「用主模型」。说「原版千问」可放行本次。"),
 				h("p", { class: "state" + (on ? "" : " active") }, "关闭：所有语音原样发给当前配置的模型，不做口令识别。"),
 			),
 		);
@@ -909,6 +971,7 @@ export function client(boot) {
 					renderOne("general");
 				}),
 			),
+			showTag && selectRow({ title: "署名样式", name: "TagStyle", options: optionsOf({ simple: "简洁", standard: "标准", detail: "详细" }), after: () => renderOne("general") }),
 			textRow({ title: "最多等待（秒）", name: "Timeout", placeholder: String(view.limits.timeout.default), numeric: true }),
 			textRow({ title: "回答长度上限", name: "MaxTokens", placeholder: "不限制", numeric: true }),
 			textRow({ title: "请求策略", name: "Policy", placeholder: "自动" }),
@@ -968,15 +1031,18 @@ export function client(boot) {
 
 	/** 页面 → 里面的卡片（id 就是 renderOne 用的名字） */
 	const PAGES = [
-		{ id: "overview", label: "概览", glyph: "home", cards: ["hero", "stats", "takeover", "history"] },
+		{ id: "overview", label: "概览", glyph: "home", cards: ["hero", "mode", "stats", "usage", "takeover", "history"] },
 		{ id: "models", label: "模型", glyph: "cpu", cards: ["model", "search", "test", "image", "routing", "fallback"] },
+		{ id: "scenes", label: "场景", glyph: "scenes", cards: ["scenes", "drawScene"] },
 		{ id: "prompts", label: "提示词", glyph: "text", cards: ["prompt:SystemPrompt", "prompt:ComposePrompt", "prompt:VisionPrompt"] },
 		{ id: "features", label: "接管", glyph: "toggle", cards: ["intro", "directives", "feature:vision", "feature:compose", "feature:chat", "feature:account"] },
-		{ id: "settings", label: "设置", glyph: "sliders", cards: ["look", "shortcut", "general", "maintenance", "about"] },
+		{ id: "settings", label: "设置", glyph: "sliders", cards: ["look", "shortcut", "general", "privacy", "maintenance", "about"] },
 	];
 
 	const BUILDERS = {
 		hero: heroCard,
+		mode: modeCard, usage: sceneStats, scenes: sceneCard, privacy: privacyCard,
+		drawScene: () => ui.scene === "Draw" ? imageCard() : null,
 		stats: statsCard,
 		takeover: takeoverCard,
 		history: historyCard,
@@ -1006,7 +1072,8 @@ export function client(boot) {
 
 	/** 右上角的状态：没配好 / 接管项有关着的 / 运行中 */
 	const statusPill = () => {
-		if (!view.config.ok) return { text: "未配置", tone: "bad" };
+		if (view.native) return { text: "原生千问", tone: "warn" };
+		if (!view.config.ok || Object.keys(view.issues).length) return { text: "未配置", tone: "bad" };
 		const off = view.features.filter(item => !item.enabled).length;
 		if (off === 0) return { text: "运行中", tone: "good" };
 		return { text: off === view.features.length ? "已全部关闭" : "部分已关闭", tone: "warn" };
@@ -1062,12 +1129,15 @@ export function client(boot) {
 
 	/** 只重画一张卡片（不打断别处正在输入的内容）；这张卡片不在当前页面、或者页面已经过期时什么也不做 */
 	function renderOne(id) {
+		if (id === "image" && ui.page === "scenes") id = "drawScene";
 		if (view) slots.get(id)?.replaceChildren(build(id));
 	}
 
 	/** 换到另一个页面。草稿不受影响 */
 	function go(id) {
 		ui.page = id;
+		ui.scene = null;
+		ui.trial = null;
 		renderChrome();
 		renderPage();
 		if (typeof window !== "undefined") window.scrollTo(0, 0);
@@ -1107,6 +1177,7 @@ export function client(boot) {
 
 	function expire() {
 		view = null;
+		clearTimeout(ui.timer);
 		closeSheet();
 		syncBar();
 		notice("链接已过期", "回到 iOS 设置，点千问的「反馈与申诉」。\n会重新打开设置面板。");
@@ -1115,22 +1186,25 @@ export function client(boot) {
 	async function save() {
 		saving = true;
 		syncBar();
-		const result = await api("save", { set: draft });
+		const sent = { ...draft };
+		const result = await api("save", { set: sent });
 		saving = false;
 		if (!result.ok) {
 			syncBar();
 			return toast(result.error, "bad");
 		}
 		view = result;
-		draft = {};
+		for (const [key, value] of Object.entries(sent)) if (draft[key] === value) delete draft[key];
 		ui.promptMode = {};
+		ui.trial = null;
 		renderAll();
 		syncBar();
-		toast("已保存");
+		toast(Object.keys(view.issues).length ? "已保存，概览中有待补配置" : "已保存");
 		refreshBalance();
 	}
 
 	function discard() {
+		ui.trial = null;
 		draft = {};
 		ui.promptMode = {};
 		renderPage();
@@ -1141,8 +1215,8 @@ export function client(boot) {
 
 	/** 把接口返回的运行信息放进 view，并重画受影响的卡片（不动设置项，不打断正在输入的内容） */
 	function applyRuntime(result) {
-		Object.assign(view, { status: result.status, config: result.config, stats: result.stats, history: result.history });
-		for (const id of ["hero", "stats", "takeover", "history"]) renderOne(id);
+		Object.assign(view, { native: result.native, status: result.status, config: result.config, stats: result.stats, sceneStats: result.sceneStats, history: result.history });
+		for (const id of ["hero", "mode", "stats", "takeover", "history"]) renderOne(id);
 		chrome.header.replaceChildren(...headerKids());
 	}
 
@@ -1152,7 +1226,7 @@ export function client(boot) {
 	}
 
 	async function refreshBalance() {
-		if (!view || !view.status.balanceSupported) return;
+		if (!view || view.native || !view.status.balanceSupported) return;
 		ui.balanceBusy = true;
 		renderOne("hero");
 		const result = await api("balance");
@@ -1194,6 +1268,7 @@ export function client(boot) {
 		if (!result.ok) return toast(result.error, "bad");
 		ui.testResult = null;
 		applyRuntime(result);
+		renderPage();
 		toast("已清除");
 	}
 
@@ -1239,9 +1314,10 @@ export function client(boot) {
 	 * 选对话模型时，名字看起来不是对话的（嵌入、语音、画图……）默认藏起来，列表最后有一行可以展开。
 	 */
 	async function pickModel(target) {
-		const fieldMap = { image: "ImageModel", vision: "VisionModel", compose: "ComposeModel", fallback: "FallbackModel" };
-		const cardMap = { image: "image", vision: "routing", compose: "routing", fallback: "fallback" };
-		const name = fieldMap[target] || modelName(provider());
+		const fieldMap = { image: "ImageModel", fallback: "FallbackModel" };
+		const cardMap = { image: "image", fallback: "fallback" };
+		const scene = Object.hasOwn(view.scenes, target);
+		const name = scene ? target + "Model" : fieldMap[target] || modelName(provider());
 		const sheet = { target, query: "", models: [], hidden: [], showAll: false };
 		ui.sheet = sheet;
 		const items = h("div", { class: "list boxed" });
@@ -1275,7 +1351,7 @@ export function client(boot) {
 								onclick: () => {
 									edit(name, id);
 									closeSheet();
-									renderOne(cardMap[target] || "model");
+									renderOne(scene ? "scenes" : cardMap[target] || "model");
 								},
 							},
 							id,
@@ -1363,7 +1439,10 @@ export function client(boot) {
 		for (const field of view.customFields) delete draft[fieldName(id, field)];
 		edit("CustomIds", idsOf(val).filter(other => other !== id).join(","));
 		if (val("Provider") === "custom:" + id) edit("Provider", view.providers[0].id);
-		if (val("ImageProvider") === "custom:" + id) edit("ImageProvider", "");
+		for (const key of [...Object.keys(view.scenes), "Image", "Fallback"]) {
+			if (val(key + "Provider") !== "custom:" + id) continue;
+			for (const field of view.scenes[key] ? view.sceneFields : ["Provider", "Model"]) edit(key + field, "");
+		}
 		renderPage();
 	}
 

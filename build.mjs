@@ -35,9 +35,13 @@ const githubRef = (process.env.GITHUB_REF ?? "").trim() || "main";
 const scriptBase = (process.env.SCRIPT_BASE ?? "").trim() || (githubRepo ? `https://raw.githubusercontent.com/${githubRepo}/${githubRef}/dist` : "");
 const homepage = (process.env.HOMEPAGE ?? "").trim() || (githubRepo ? `https://github.com/${githubRepo}` : "");
 
+const mobile = process.argv.includes("--shadowrocket");
+const entryPoints = { ...bundleOptions.entryPoints };
+if (mobile) delete entryPoints["SiriLLM.panel"];
 mkdirSync("dist", { recursive: true });
 await build({
 	...bundleOptions,
+	entryPoints,
 	define: {
 		...bundleOptions.define,
 		__SIRI_LLM_VERSION__: JSON.stringify(`${version}-hardened`),
@@ -57,8 +61,9 @@ const files = {
 	"Siri.LLM.stoverride": renderStash(options),
 	"Siri.LLM.shadowrocket.sgmodule": renderShadowrocket({ ...options, name: "Siri 大模型（安全定制版）" }),
 };
-for (const [file, text] of Object.entries(files)) writeFileSync(file, text);
+const targets = mobile ? ["Siri.LLM.shadowrocket.sgmodule"] : Object.keys(files);
+for (const file of targets) writeFileSync(file, files[file]);
 console.log(`构建完成：${version}-hardened`);
-console.log(`本地存储隔离前缀：${storageNs || "（未启用）"}`);
-console.log(`配置文件：${Object.keys(files).join("、")}`);
+console.log(storageNs ? "已启用存储命名空间" : "未启用存储命名空间");
+console.log(`配置文件：${targets.join("、")}`);
 console.log(`脚本路径：${scriptBase ? `${scriptBase}/…` : "相对文件名（请设置 GITHUB_REPO 与 GITHUB_REF 重新生成远端固定链接）"}`);

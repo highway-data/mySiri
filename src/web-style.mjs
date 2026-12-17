@@ -94,6 +94,10 @@ button.row{border:0;background:none;text-align:left}
 .sheet-body>.group-title:first-child{margin-top:0}
 .label{flex:none;font-size:14.5px;font-weight:400}
 .row>.label{flex:0 0 6.8em}
+@media(max-width:360px){.row:has(input[type=text]:not(.secret))>.label{flex:0 0 auto;max-width:7.5em}}
+.row.pick.route{border-top:.5px solid var(--line)}
+.route .label{font-weight:500}
+.route:active{background:var(--soft)}
 .value{flex:1;min-width:0;text-align:right;font-size:14.5px;color:var(--muted);overflow-wrap:anywhere;white-space:pre-line}
 .value.good{color:var(--good)}
 .value.bad{color:var(--bad)}
@@ -179,6 +183,13 @@ textarea[readonly]{color:var(--muted)}
 .knob{position:absolute;top:2px;left:2px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.22);transition:transform .2s cubic-bezier(.22,1,.36,1)}
 .switch[aria-checked=true] .knob{transform:translateX(20px)}
 
+.route{min-height:66px}
+.route .hint{margin-top:4px;line-height:1.45}
+.route .bad{color:var(--bad)}
+.route .ic{color:var(--faint);flex-shrink:0}
+.modes .segmented button{height:40px;padding:0 2px}
+.modes+.row{border-top:.5px solid var(--line)}
+.row.chevron:focus-within,.route:focus-visible{outline:2px solid var(--link);outline-offset:-3px}
 .segmented{display:flex;flex:1;padding:2px;border-radius:8.5px;background:var(--thin)}
 .segmented button{flex:1;height:29px;border:0;border-radius:7px;background:none;color:var(--muted);font-size:13px;font-weight:500;transition:background-color .15s,color .15s}
 .segmented button[aria-pressed=true]{background:var(--pick);box-shadow:0 .5px 2px rgba(0,0,0,.1);color:var(--text);font-weight:600}

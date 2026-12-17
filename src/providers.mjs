@@ -117,9 +117,12 @@ export const PROVIDERS = {
 		baseURL: "https://generativelanguage.googleapis.com/v1beta/openai",
 		model: "gemini-3.5-flash-lite",
 		vision: true,
-		body: (_, effort = "", webSearch = false) => {
-			if (webSearch) return {};
+		body: (model, effort = "", webSearch = false) => {
 			const level = normEffort(effort);
+			if (webSearch) {
+				if (!/^(models\/)?gemini-3/i.test(model) || !["low", "medium", "high"].includes(level)) return {};
+				return { generationConfig: { thinkingConfig: { thinkingLevel: level.toUpperCase() } } };
+			}
 			if (!level || level === "auto") return {};
 			if (level === "off") return { reasoning_effort: "none" };
 			return { reasoning_effort: level === "max" ? "high" : level };

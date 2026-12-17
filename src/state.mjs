@@ -30,7 +30,7 @@ export function readState() {
  * @param {object} patch 要更新的字段
  */
 function patchState(patch) {
-	Storage.setItem(KEY, { ...readState(), ...patch });
+	return Storage.setItem(KEY, { ...readState(), ...patch });
 }
 
 /**
@@ -49,7 +49,7 @@ const dayOf = ts => {
 };
 
 /** 累加一份 Token 用量 */
-const addUsage = (base, usage) => ({
+export const addUsage = (base, usage) => ({
 	input: (base?.input ?? 0) + (usage.input ?? 0),
 	output: (base?.output ?? 0) + (usage.output ?? 0),
 	reasoning: (base?.reasoning ?? 0) + (usage.reasoning ?? 0),
@@ -70,13 +70,24 @@ export function recordRequest(result) {
 		last: entry,
 		history: pushHistory(state.history, entry),
 	};
+	if (result.scene) {
+		const prev = state.scenes?.[result.scene];
+		const entry = {
+			count: (prev?.count ?? 0) + 1,
+			success: (prev?.success ?? 0) + Number(result.ok),
+			ms: (prev?.ms ?? 0) + (result.ms ?? 0),
+			reported: (prev?.reported ?? 0) + Number(Boolean(result.usage)),
+			tokens: (prev?.tokens ?? 0) + (result.usage?.total ?? 0),
+		};
+		patch.scenes = { ...state.scenes, [result.scene]: entry };
+	}
 	if (result.usage && result.usage.total > 0) {
 		const day = dayOf(now);
 		const prevToday = state.today?.day === day ? state.today : { day, input: 0, output: 0, reasoning: 0, total: 0 };
 		patch.usage = addUsage(state.usage, result.usage);
 		patch.today = { day, ...addUsage(prevToday, result.usage) };
 	}
-	patchState(patch);
+	if (patchState(patch) === false) throw new Error("本地存储拒绝写入。");
 }
 
 /**
@@ -98,7 +109,9 @@ export function recordTest({ ok, ms, provider, model, error }) {
 
 /** 清除累计次数、放行次数、Token 统计、请求记录、最近一次请求和测试结果（余额缓存和已生成的图片不动） */
 export function resetStats() {
-	patchState({ ok: 0, fail: 0, passed: 0, last: undefined, test: undefined, history: undefined, usage: undefined, today: undefined });
+	const result = patchState({ ok: 0, fail: 0, passed: 0, last: undefined, test: undefined, history: undefined, usage: undefined, today: undefined, scenes: undefined });
+	const current = readState();
+	if (result === false || current.history || current.usage || current.today || current.scenes || current.ok || current.fail || current.passed) throw new Error("统计清理失败，请重试。");
 }
 
 /**
@@ -133,7 +146,10 @@ export function saveImage({ id, mime, b64 }) {
 		chunks -= old.n;
 		for (let index = 0; index < old.n; index++) Storage.removeItem(chunkKey(old.id, index));
 	}
-	patchState({ images: kept });
+	if (patchState({ images: kept }) === false || !readState().images?.some(item => item.id === id)) {
+		for (const key of written) Storage.removeItem(key);
+		throw new Error("图片索引写入失败。");
+	}
 }
 
 /** 读回之前存的图片（把各块拼起来）；找不到、缺块或内容坏了返回 null */
@@ -148,4 +164,16 @@ export function loadImage(id) {
 		pieces.push(piece);
 	}
 	return { mime: head.mime, b64: pieces.join("") };
+}
+
+export function clearImages() {
+	for (const item of readState().images ?? []) {
+		const id = typeof item === "string" ? item : item.id;
+		for (let i = 0; i < MAX_CHUNKS; i++) {
+			const key = chunkKey(id, i);
+			if (Storage.getItem(key) && (Storage.removeItem(key) === false || Storage.getItem(key))) throw new Error("部分绘图未能删除，请重试。");
+		}
+	}
+	patchState({ images: [] });
+	if (readState().images?.length) throw new Error("图片索引清理失败，请重试。");
 }

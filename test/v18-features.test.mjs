@@ -120,7 +120,7 @@ test("#3 语音口令快捷调度：放行千问、深度思考、快速回答�
 	assert.equal(parseVoiceDirective("深度思考是什么").matched, false, "问概念本身不能误触发");
 
 	const up = await startUpstream((req, res) => {
-		if (req.url.endsWith("/responses")) return reply(res, { output: [{ type: "message", content: [{ type: "output_text", text: "高思考回答" }] }], usage: { input_tokens: 120, output_tokens: 340, output_tokens_details: { reasoning_tokens: 210 } } });
+		if (req.url.endsWith("/responses")) return reply(res, { output: [{ type: "web_search_call", status: "completed" }, { type: "message", content: [{ type: "output_text", text: "高思考回答" }] }], usage: { input_tokens: 120, output_tokens: 340, output_tokens_details: { reasoning_tokens: 210 } } });
 		return reply(res, { content: [{ type: "text", text: "Claude回答" }] });
 	});
 	t.after(() => {
@@ -257,6 +257,7 @@ test("ShowModelTag：开启后对话与联网/兜底回答末尾附模型署名�
 		if (req.url.endsWith("/responses")) {
 			return reply(res, {
 				output: [
+					{ type: "web_search_call", status: "completed" },
 					{
 						type: "message",
 						content: [
@@ -281,7 +282,7 @@ test("ShowModelTag：开启后对话与联网/兜底回答末尾附模型署名�
 
 	// 对话 + 联网：显示署名（含联网标记），且不写入会话历史
 	const chat = await trigger({ args: { Provider: "openai", OpenAIKey: "sk-o", WebSearch: "1", ShowModelTag: "1" } });
-	assert.equal(chat.json.content, "北京今天晴。\n\n— ChatGPT · gpt-6.3-astra · 联网");
+	assert.equal(chat.json.content, "北京今天晴。\n\n— ChatGPT · gpt-6.3-astra（配置） · 请求 low · 联网");
 	assert.ok(!surge.store.get("SiriLLMSessions").includes("— ChatGPT"), "多轮追问记忆中不应包含署名");
 
 	// 写作工具：绝不污染正文

@@ -29,7 +29,7 @@ export const IMAGE_GONE = "[图片：之前发送过一张图片，现在没有�
 export function detectRequest(body) {
 	const key = body?.response_format?.json_schema?.content_property;
 	const group = String(body?.configuration?.response_configuration_group_id ?? "");
-	const writing = /^(?:compose|writing|proofread|rewrite|summary|summarize|key_?points|table)/i.test(group);
+	const writing = /^(?:compose|writing|proofread|rewrite|summary|summarize|key_?points|bullet|list|table)/i.test(group);
 	const compose = writing || (typeof key === "string" && key !== "" && key !== "content");
 	let composeKind = "compose";
 	if (/proofread/i.test(group)) composeKind = "proofread";

@@ -1,3 +1,4 @@
+import { SCENES } from "./scenes.mjs";
 import { IMAGE_PROVIDERS, TIMEOUT, normalizeRelayURL } from "./config.mjs";
 import { FORMATS, MAX_CUSTOM, TOKEN_FIELDS, VISION_MODES, isCustomId, parseBody, parseCustomName, parseHeaders, parseProviderId } from "./custom.mjs";
 import { FEATURES } from "./features.mjs";
@@ -175,6 +176,25 @@ RULES.ShowModelTag = toggle;
 for (const { arg, label } of Object.values(PROVIDERS)) {
 	RULES[`${arg}Key`] = secret(`${label} 的密钥`);
 	RULES[`${arg}Model`] = model(`${label} 的模型名称`);
+}
+
+// 移动面板独有的覆盖值不写入其它代理工具的模块参数表。
+const choice = options => raw => options.includes(raw.trim()) ? ok(raw.trim()) : fail("选项无效，请重新选择。");
+Object.assign(RULES, {
+	QuickMode: choice(["balanced", "fast", "pro", "native"]),
+	NativeUntil: raw => !raw || /^\d{13}$/.test(raw) ? ok(raw) : fail("恢复时间无效。"),
+	TagStyle: choice(["simple", "standard", "detail"]),
+	AutoScenes: toggle, KeepContext: toggle, KeepPhotos: toggle,
+});
+for (const id of Object.keys(SCENES)) {
+	RULES[id + "Provider"] ??= RULES.Provider;
+	RULES[id + "Model"] ??= model("场景模型");
+	RULES[id + "Effort"] = RULES.ReasoningEffort;
+	RULES[id + "Search"] = choice(["", "off", "auto", "force"]);
+	RULES[id + "Timeout"] = RULES.Timeout;
+	RULES[id + "MaxTokens"] = RULES.MaxTokens;
+	RULES[id + "Prompt"] ??= RULES.SystemPrompt;
+	RULES[id + "Failure"] = choice(["", "stop"]);
 }
 
 /**

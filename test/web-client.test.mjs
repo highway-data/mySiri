@@ -39,12 +39,12 @@ const pressed = (panel, title) => panel.section(title).findAll(element => elemen
 
 // ---------- 启动与概览 ----------
 
-test("启动：先取一次状态（带令牌、不带 cookie），画出概览页和五个导航标签；密钥只显示遮住的样子，每一页里都没有明文", async () => {
+test("启动：先取一次状态（带令牌、不带 cookie），画出概览页和六个导航标签；密钥只显示遮住的样子，每一页里都没有明文", async () => {
 	const secret = "sk-secret-0123456789abcdef";
 	const panel = await openPanel({ args: { ...RELAY, RelayKey: secret } });
-	assert.deepEqual(panel.tabNames(), ["概览", "模型", "提示词", "接管", "设置"]);
+	assert.deepEqual(panel.tabNames(), ["概览", "模型", "场景", "提示词", "接管", "设置"]);
 	assert.equal(panel.page(), "概览");
-	assert.deepEqual(panel.titles(), ["数据", "接管状态", "最近请求"]);
+	assert.deepEqual(panel.titles(), ["快捷模式", "数据", "接管状态", "最近请求"]);
 	assert.equal(panel.app.querySelector("h1").textContent, "概览");
 	assert.equal(panel.calls.length, 1, "中转查不了余额，只发一次请求");
 	assert.deepEqual(panel.calls[0], { action: "state", url: "api/state", body: {}, headers: { "Content-Type": "application/json", "X-Siri-Token": "abc123" }, method: "POST", credentials: "omit" });
@@ -914,15 +914,15 @@ test("换页：草稿不会丢，标题和高亮的标签跟着变；只画当�
 	panel.type(panel.input("通用", "最多等待（秒）"), "90");
 	assert.equal(panel.page(), "设置");
 	assert.equal(panel.app.querySelector("h1").textContent, "设置");
-	assert.deepEqual(panel.titles(), ["快捷入口", "通用", "维护", "关于"]);
-	assert.equal(panel.app.findAll(element => element.tagName === "SECTION").length, 4);
+	assert.deepEqual(panel.titles(), ["快捷入口", "通用", "会话与隐私", "维护", "关于"]);
+	assert.equal(panel.app.findAll(element => element.tagName === "SECTION").length, 5);
 
 	panel.go("模型");
 	assert.equal(panel.page(), "模型");
 	assert.equal(panel.app.querySelector("h1").textContent, "模型");
 	assert.deepEqual(panel.titles(), ["对话模型", "联网搜索", "测试连接", "绘图", "按场景分模型", "失败自动兜底"]);
 	assert.equal(panel.barCount(), "1 项未保存", "草稿还在");
-	assert.equal(panel.tabNames().length, 5);
+	assert.equal(panel.tabNames().length, 6);
 
 	panel.go("设置");
 	assert.equal(panel.input("通用", "最多等待（秒）").value, "90", "回来，填的内容还在");

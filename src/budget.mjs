@@ -6,3 +6,10 @@
  * @returns {number} 剩余的整数秒，时间用完后是 0 或负数
  */
 export const secondsLeft = (started, timeout, now = Date.now()) => Math.floor((started + timeout * 1000 - now) / 1000);
+
+// 120 秒脚本上限中最多使用 110 秒。场景等待时间是主备共用上限。
+export function splitBudget(total, hasBackup) {
+	const seconds = Math.min(110, total);
+	const reserve = hasBackup ? Math.min(35, Math.max(5, Math.round(seconds / 3))) : 0;
+	return { primary: seconds - reserve, total: seconds };
+}

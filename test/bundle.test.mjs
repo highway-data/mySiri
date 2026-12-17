@@ -1,3 +1,4 @@
+import { STYLE } from "../src/web-style.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
@@ -195,6 +196,7 @@ test("设置面板（打包后）：入口直接跳到面板页；页面脚本�
 	const token = new URL(link).searchParams.get("t");
 	const page = await runBundle("SiriLLM.web.js", { surge, method: "GET", url: link, argument });
 	assert.equal(page.response.status, 200);
+	assert.ok(page.response.body.includes(">" + STYLE + "</style>"), "打包还原样式与源文件一致");
 	const [glassScript, script] = scriptsOf(page.response.body);
 	assert.ok(isAscii(glassScript) && isAscii(script), "打包后放进页面的脚本全是 ASCII");
 
@@ -213,8 +215,8 @@ test("设置面板（打包后）：入口直接跳到面板页；页面脚本�
 		return { status: done.response.status, json: async () => JSON.parse(done.response.body) };
 	};
 	const panel = await openPanel({ args, runner: env => runPage(script, env), transport });
-	assert.deepEqual(panel.tabNames(), ["概览", "模型", "提示词", "接管", "设置"]);
-	assert.deepEqual(panel.titles(), ["数据", "接管状态", "最近请求"]);
+	assert.deepEqual(panel.tabNames(), ["概览", "模型", "场景", "提示词", "接管", "设置"]);
+	assert.deepEqual(panel.titles(), ["快捷模式", "数据", "接管状态", "最近请求"]);
 	assert.ok(panel.calls.every(call => call.headers["X-Siri-Token"] === token), "页面脚本用的是入口跳转地址里的令牌");
 	assert.equal(panel.input("对话模型", "密钥").attrs.placeholder, "已填写 bund…-key");
 

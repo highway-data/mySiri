@@ -2,6 +2,8 @@
 
 ## 命令和目录
 
+定制版 Shadowrocket 请优先看[移动端使用与复验](MOBILE-1.9.md)。使用 `--shadowrocket` 仅生成四个脚本和手机模块。共享源码变更仍会进入以后手工执行的全平台构建。
+
 ```bash
 npm test                         # 全部测试（不会访问外网）
 npm run build                    # 打包脚本并生成五个工具的配置
@@ -36,6 +38,8 @@ src/web.mjs          设置面板脚本：路由、入口跳转、令牌和跨�
 src/web-api.mjs      设置面板的后端接口（状态、保存、测试、模型列表、画图测试、余额……）
 src/web-auth.mjs     设置面板的访问令牌
 src/web-page.mjs     设置面板的页面外壳、响应头（内容安全策略）、提示页
+src/scenes.mjs       场景判定、策略继承、临时覆盖与兜底
+src/web-symbols.mjs  面板用的本地图标数据
 src/web-client.mjs   设置面板的网页端程序（在手机浏览器里运行；页面直接用它的源码）
 src/web-glass.mjs    设置面板的主题切换和 Safari 顶栏颜色（在手机浏览器里运行；页面直接用它的源码）
 src/web-style.mjs    设置面板的样式（高斯模糊 / 简约两套主题，手机底部标签栏 / 宽屏侧栏）
@@ -79,7 +83,7 @@ test/stash-arguments.test.mjs  按官方文档核对 Stash 覆写参数的声明
 - 为什么不用 util 的包入口：它在加载时会解析整个 `$argument`，日志开到 `DEBUG` 会把密钥打出来，它的 `qs.parse` 还会截断含 `=` 的值、遇到单独的 `%` 直接抛错。所以参数由 `src/config.mjs` 自己解析，只按需引入 util 的具体模块，见 `src/deps.mjs`。
 - 测试跑的是最终打包出来的脚本：放进一个只有 Surge（或 Loon / Quantumult X / Stash / Shadowrocket）全局变量的沙盒里，没有 Node 的 `require` / `process`。打包结果必须是纯 ASCII，所以源码里正则里的中文要写成 Unicode 转义。
 - 五个工具的差别只在三处：配置文件的写法（`src/module.mjs`）、脚本交出结果的方式（`src/log.mjs` 的 `complete`）、存储删除和二进制请求（`src/deps.mjs`）。本地回复统一写成 Surge 的 `{response:{…}}`，放行统一写成 `{}`，由 `complete` 转成各工具认的格式。
-- 模块参数、`argument=`、代码三处都由 `src/arguments.mjs` 保持一致，测试会检查。设置面板能保存的项也必须和模块参数一一对应（`src/settings-rules.mjs`），少一项、多一项都会让测试失败。
+- 模块参数、`argument=`、代码三处都由 `src/arguments.mjs` 保持一致，测试会检查。面板沿用模块参数，另有自定义服务商、场景及快捷模式等本地字段。白名单由 `src/settings-rules.mjs` 维护，`test/settings-rules.test.mjs` 逐项核对。
 - Stash 的覆写参数（`arguments`）同样由参数表生成：只有 `1` / `0` 的做成 `switch`，有固定选项的做成 `select`，其余是 `input`。Stash 脚本的 `argument` 是字符串，所以每个脚本和磁贴写成 `{"名称":${args.名称|json},…}`，Stash 代入后脚本拿到一段 JSON 文本，`parseArgument` 解开它（开关的 `true` / `false` 变成 `1` / `0`）。万一 Stash 没有代入（模板原样留在 `$argument` 里），`parseArgument` 解析出来是空，设置面板里存的设置照常生效。
 - 设置面板的网页端程序（`src/web-client.mjs`）是一个自给自足的函数，页面把它的源码原样放进 `<script>`。测试在隔离的沙盒里用假浏览器运行它（也运行打包压缩后的版本），所以它引用了模块里的任何变量都会当场失败；同时检查它不使用 `innerHTML` 之类会把文字当成网页代码的接口。
 - 主题脚本（`src/web-glass.mjs`）同样是自给自足的函数，页面把它放在网页端程序前面运行。它管三件事：主题（高斯模糊 / 简约，存在 `localStorage` 的 `siri-llm-look` 里，简约时给 `<html>` 加 `theme-minimal` 类）、滚动状态（滚过一点就给 `<html>` 加 `scrolled` 类，顶栏据此从透明变成磨砂）、把 `theme-color` 元标签改成当前主题和浅 / 深色对应的颜色（iOS Safari 的顶栏靠它）。它还向网页端程序暴露全局的 `siriGlass`（`look` / `set` / `reset` / `subscribe`）。磨砂和背景动效都是纯 CSS（`src/web-style.mjs`），没有 WebGL；颜色变量改了，`test/web-style.test.mjs` 会重新核对文字对比度。样子要在真浏览器里看：`npm run dev` 打开面板，调窗口尺寸、切浅色 / 深色、切主题。

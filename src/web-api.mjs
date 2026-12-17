@@ -1,3 +1,6 @@
+import { ICONS } from "./web-symbols.mjs";
+import { SCENES, SCENE_FIELDS, MODE_DEFAULTS, hasOverrides, sceneConfig, isNative } from "./scenes.mjs";
+import { clearContext } from "./session.mjs";
 import { describeAccount } from "./account.mjs";
 import { ARGUMENTS } from "./arguments.mjs";
 import { cachedBalance, getBalance, supportsBalance } from "./balance.mjs";
@@ -14,7 +17,7 @@ import { describeEntry, describeTest } from "./panel.mjs";
 import { DEFAULT_OPENAI_REASONING_EFFORT, DEFAULT_PROVIDER, PROVIDER_REASONING, PROVIDERS, REASONING_EFFORTS, resolveProviderName } from "./providers.mjs";
 import { clearSettings, loadArgs, readSettings, saveSettings } from "./settings.mjs";
 import { isSettingName, normalizeValues } from "./settings-rules.mjs";
-import { readState, recordTest, resetStats } from "./state.mjs";
+import { clearImages, readState, recordTest, resetStats } from "./state.mjs";
 import { testModel } from "./test-model.mjs";
 import { normalizeRelayURL, originOf } from "./urls.mjs";
 import { DEFAULT_VISION_PROMPT } from "./vision.mjs";
@@ -49,7 +52,8 @@ export class ApiError extends Error {
 const plain = text => text.replace(/\uff08[A-Za-z]+\uff09/g, "");
 
 /** 每个参数的默认值（来自模块参数表） */
-const DEFAULTS = Object.fromEntries(ARGUMENTS.map(({ name, value }) => [name, value]));
+const DEFAULTS = { ...Object.fromEntries(ARGUMENTS.map(({ name, value }) => [name, value])), ...MODE_DEFAULTS };
+for (const id of Object.keys(SCENES)) for (const field of SCENE_FIELDS) DEFAULTS[id + field] ??= "";
 /** 存密钥的那些参数：值不会出现在任何响应里 */
 const SECRET_NAMES = new Set(Object.values(PROVIDERS).map(({ arg }) => `${arg}Key`));
 
@@ -86,6 +90,23 @@ function summarize(cfg, image) {
 	};
 }
 
+function routeErrors(args) {
+	const errors = {};
+	for (const id of Object.keys(SCENES)) {
+		if (!hasOverrides(args, id)) continue;
+		const cfg = sceneConfig({ ...args, QuickMode: "balanced" }, id, { text: args[id + "Search"] === "auto" ? "新闻" : "", feature: id === "Vision" ? "vision" : id === "Compose" ? "compose" : "chat" });
+		if (!cfg.ok) errors[id] = plain(cfg.error);
+		else if (id === "Draw" && ["force", "auto"].includes(args.DrawSearch)) errors[id] = "绘图需要使用出图工具，请关闭此场景的联网。";
+		else if (id === "Vision" && !cfg.vision) errors[id] = "该模型不能识图。";
+		else if (args[id + "Search"] === "auto" && !PROVIDERS[cfg.provider]?.serverTools?.(cfg.model)?.length) errors[id] = "当前模型不支持自动联网。";
+	}
+	const fallback = resolveFallbackConfig(args);
+	if (fallback && !fallback.ok) errors.Fallback = plain(fallback.error);
+	const image = resolveImageConfig(args);
+	if (image && !image.ok) errors.Image = plain(image.error);
+	return errors;
+}
+
 /**
  * 面板需要的全部信息：当前生效的设置（密钥只给遮蔽后的样子）、服务商清单、内置提示词、运行状态。
  * @returns {object} 一份 JSON
@@ -97,7 +118,7 @@ export function buildView() {
 	const state = readState();
 	const values = {};
 	const secrets = {};
-	for (const { name, value } of ARGUMENTS) {
+	for (const [name, value] of Object.entries(DEFAULTS)) {
 		if (SECRET_NAMES.has(name)) {
 			const key = (args[name] ?? "").replace(/^Bearer\s+/i, "");
 			// 只给前端「有没有填」和遮住的样子；太短的密钥连遮住的样子也不给
@@ -157,7 +178,9 @@ export function buildView() {
 	};
 	return {
 		ok: true,
-		version: VERSION,
+		version: VERSION, icons: ICONS,
+		scenes: SCENES, sceneFields: SCENE_FIELDS, sceneStats: state.scenes || {},
+		issues: routeErrors(args), native: isNative(args),
 		values,
 		secrets,
 		saved: Object.keys(readSettings()),
@@ -237,7 +260,7 @@ function withPlaceholderModels(args) {
 	const image = resolveProviderName(args.ImageProvider ?? "");
 	const imageDefault = image && !parseProviderId(image) ? PROVIDERS[image].image?.model : "";
 	if (image && !imageDefault && !args.ImageModel) patch.ImageModel = "-";
-	for (const prefix of ["Vision", "Compose", "Fallback"]) {
+	for (const prefix of [...Object.keys(SCENES), "Fallback"]) {
 		const raw = args[`${prefix}Provider`] ?? "";
 		if (!raw || /^(?:qianwen|\u5343\u95ee)$/i.test(raw)) continue;
 		const name = resolveProviderName(raw);
@@ -258,8 +281,27 @@ function save({ set = {}, remove = [] }) {
 	const { values, errors } = normalizeValues(set);
 	if (errors.length > 0) throw new ApiError(errors.map(item => item.error).join("\n"));
 	if (!Array.isArray(remove) || remove.some(name => !isSettingName(name))) throw new ApiError("要恢复的设置项不对。");
-	guardCrossOriginKeys(loadArgs(), values, remove);
-	saveSettings({ set: values, remove });
+	const current = loadArgs();
+	guardCrossOriginKeys(current, values, remove);
+	const next = { ...current, ...values };
+	for (const key of remove) delete next[key];
+	const deleted = parseIds(current.CustomIds).filter(id => !parseIds(next.CustomIds).includes(id));
+	for (const id of [...Object.keys(SCENES), "Fallback", "Image"]) {
+		const field = id + "Provider";
+		if (!deleted.includes(parseProviderId(next[field]))) continue;
+		// 删除服务商时清掉对应模型与覆盖项，避免残留在其它服务商的请求中。
+		for (const key of Object.hasOwn(SCENES, id) ? SCENE_FIELDS : ["Provider", "Model"]) {
+			if (next[id + key]) values[id + key] = next[id + key] = "";
+		}
+	}
+	const issues = routeErrors(next);
+	for (const [id, error] of Object.entries(issues)) {
+		if (Object.hasOwn(SCENES, id) && ["Provider", "Model", "Effort", "Search"].some(field => Object.hasOwn(values, id + field) && values[id + field])) {
+			throw new ApiError(SCENES[id] + " · " + error);
+		}
+	}
+	try { saveSettings({ set: values, remove }); }
+	catch { throw new ApiError("保存失败，无法确认本地存储写入结果，请检查空间后重试。", 500); }
 	return buildView();
 }
 
@@ -268,13 +310,16 @@ function save({ set = {}, remove = [] }) {
  * @param {{values?:object,prompt?:string}} body values 是草稿；prompt 是要问的话，不填就问 pong
  * @returns {Promise<object>} { ok, label, model, ms, reply | error }
  */
-async function test({ values, prompt }) {
-	const cfg = resolveConfig(draftArgs(values));
+async function test({ values, prompt, scene }) {
+	const args = draftArgs(values);
+	if (scene && !Object.hasOwn(SCENES, scene)) throw new ApiError("场景无效。");
+	const cfg = scene ? sceneConfig(args, scene, { text: prompt || "", feature: scene === "Vision" ? "vision" : scene === "Compose" ? "compose" : "chat" }) : resolveConfig(args);
+	if (scene === "Vision" && cfg.ok && !cfg.vision) return { ok: false, error: "该模型不能识图。" };
 	if (!cfg.ok) return { ok: false, error: plain(cfg.error) };
 	const text = typeof prompt === "string" ? prompt.trim().slice(0, 2000) : "";
-	const { reply, ...result } = await testModel(cfg, { ...(text && { text }), timeout: Math.min(cfg.timeout, WAIT.test) });
-	recordTest(result);
-	return { ok: result.ok, label: cfg.label, model: cfg.model, ms: result.ms, ...(result.ok ? { reply } : { error: result.error }) };
+	const { reply, ...result } = await testModel(cfg, { scene, ...(text && { text }), timeout: Math.min(cfg.timeout, WAIT.test) });
+	if (!scene) recordTest(result);
+	return { ok: result.ok, label: cfg.label, model: result.actualModel || cfg.model, ...(scene && { effort: cfg.effort, search: result.searched ? "已联网" : cfg.search ? "未确认联网" : "不联网" }), ms: result.ms, ...(result.ok ? { reply } : { error: result.error }) };
 }
 
 /**
@@ -291,6 +336,9 @@ async function models({ values, target }) {
 		if (!image.ok) return { ok: false, error: plain(image.error) };
 		// 画图接口是 OpenAI 风格的，列模型也用 OpenAI 的写法
 		source = { ...image, format: "openai", ...(args.Policy && { policy: args.Policy }) };
+	} else if (Object.hasOwn(SCENES, target)) {
+		source = sceneConfig({ ...args, [target + "Effort"]: "", [target + "Search"]: "off" }, target);
+		if (!source.ok) return { ok: false, error: plain(source.error) };
 	} else if (target === "vision" || target === "compose") {
 		source = resolveFeatureConfig(args, target);
 		if (!source.ok) return { ok: false, error: plain(source.error) };
@@ -360,6 +408,12 @@ const ACTIONS = {
 	/** 清除累计次数、最近一次请求和测试结果 */
 	"clear-stats": () => {
 		resetStats();
+		return buildView();
+	},
+	"clear-data": ({ target }) => {
+		if (target === "images") clearImages();
+		else if (target === "sessions" || target === "photos") clearContext(target === "photos");
+		else throw new ApiError("请指定清理内容。");
 		return buildView();
 	},
 };
